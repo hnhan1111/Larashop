@@ -65,7 +65,23 @@
         <dt>Ngân hàng</dt><dd>{{ $order->bank_transfer['bank'] }}</dd>
         <dt>Chủ tài khoản</dt><dd>{{ $order->bank_transfer['holder'] }}</dd>
         <dt>Số tài khoản</dt><dd><strong>{{ $order->bank_transfer['account'] }}</strong></dd>
-        <dt>Nội dung chuyển khoản</dt><dd><strong>{{ $order->code }}</strong></dd>
+        <dt>Nội dung chuyển khoản</dt><dd><strong id="transfer-memo">{{ $order->code }}</strong>
+        @unless($admin)
+        <button type="button" class="btn btn-sm btn-outline-primary ms-1" id="copy-memo">Sao chép</button>
+        <span role="status" id="copy-status"></span>
+        <script>
+            document.getElementById('copy-memo').addEventListener('click', async () => {
+                const status = document.getElementById('copy-status');
+                try {
+                    await navigator.clipboard.writeText(document.getElementById('transfer-memo').textContent);
+                    status.textContent = 'Đã sao chép';
+                } catch {
+                    status.textContent = 'Hãy chọn và sao chép mã đơn thủ công.';
+                }
+            });
+        </script>
+        @endunless
+        </dd>
         @if(!$admin)
         <dt>Số tiền cần chuyển</dt><dd><strong>{{ $vnd($rec->shortfall($order)) }}</strong></dd>
         @if($order->awaitingPayment())
@@ -73,13 +89,37 @@
         @endif
         @endif
     </dl>
-    @unless($admin)<p class="small mb-0">Cửa hàng xác nhận thanh toán sau khi đối chiếu sao kê ngân hàng.</p>@endunless
+    @if(($order->bank_transfer['mode'] ?? null) === 'simulation')
+        <p class="alert alert-warning small">SIMULATION · Dữ liệu thử nghiệm. Không chuyển tiền thật.</p>
+    @endif
+    @unless($admin)
+        @if($qrUrl = app(\App\Services\BankWebhook::class)->qrUrl($order))
+            <img class="img-fluid d-block mx-auto mb-2" width="280" src="{{ $qrUrl }}" alt="VietQR chuyển khoản đơn {{ $order->code }}" referrerpolicy="no-referrer">
+        @endif
+        <p class="small mb-0">Kiểm tra người nhận, số tiền và mã đơn trước khi chuyển. Đơn chỉ được cập nhật sau khi xác minh giao dịch.</p>
+    @endunless
 </section>
 @endif
 @if(!$admin && $order->bank_transfer && $order->awaitingPayment() && $order->expires_at?->lte(now()))
 <div class="alert alert-warning small">Đã hết thời gian giữ hàng. Nếu đã chuyển khoản, vui lòng liên hệ cửa hàng và cung cấp mã giao dịch.</div>
 @endif
-@if($admin && ($vnpayReviews->isNotEmpty() || $order->bank_transfer || in_array($order->payment_status,['partial','overpaid','review'],true) || ($order->method==='cod' && $order->awaitingPayment())))
+@if($admin && $order->canCancelPaid())
+<details class="border rounded p-3 mb-3">
+    <summary>Hủy đơn đã thu tiền</summary>
+    <p class="small mt-2">Hủy sẽ trả kho, trả lượt dùng voucher và chuyển {{ $vnd($order->paid_amount) }} sang chờ hoàn. Hệ thống không chuyển tiền.</p>
+    <form method="post" action="{{ route('admin.update-order', $order) }}">
+        @csrf
+        <input type="hidden" name="action" value="cancel_paid">
+        <label class="form-label" for="cancel-reason">Lý do hủy</label>
+        <input required minlength="3" maxlength="500" class="form-control" name="reason" id="cancel-reason">
+        <button class="btn btn-outline-danger mt-2">Hủy và chuyển sang chờ hoàn tiền</button>
+    </form>
+</details>
+@endif
+@if($admin && $order->settlement_note)
+    <p class="small">{{ $order->settlement_note }}</p>
+@endif
+@if($admin && ($vnpayReviews->isNotEmpty() || ($order->bank_transfer && config('shop.sepay.mode')==='disabled') || in_array($order->payment_status,['partial','overpaid','review'],true) || ($order->method==='cod' && $order->awaitingPayment())))
 @php($canReceive=!$order->bank_transfer&&!$order->released_at&&($order->payment_status==='partial'||($order->method==='cod'&&$order->awaitingPayment())))
 @php($refundable=$rec->refundable($order))
 @php($short=$rec->shortfall($order))
@@ -88,7 +128,7 @@
 <label for="rec-action" class="form-label small">Hành động</label>
 <select required id="rec-action" class="form-select form-select-sm" name="action"><option value="">Chọn</option>
 @if($vnpayReviews->isNotEmpty())<option value="review_vnpay" @selected(old('action')==='review_vnpay')>Xác nhận đã đối chiếu giao dịch VNPay</option>@endif
-@if($order->bank_transfer)<option value="bank_receive" @selected(old('action')==='bank_receive')>Ghi nhận khoản tiền trên sao kê</option>@endif
+@if($order->bank_transfer && config('shop.sepay.mode')==='disabled')<option value="bank_receive" @selected(old('action')==='bank_receive')>Ghi nhận khoản tiền trên sao kê</option>@endif
 @if($canReceive)<option value="receive">Ghi nhận thu tiền (thực nhận)</option>@endif
 @if($order->payment_status==='partial'&&$short>0)<option value="waive">Miễn phần thiếu {{ $vnd($short) }} (tối đa {{ $vnd(config('shop.max_waive')) }})</option>@endif
 @if($refundable>0)<option value="refund">Đã hoàn {{ $vnd($refundable) }} cho khách</option>@endif
@@ -104,9 +144,16 @@
 @endif
 <label for="rec-amount" class="form-label small mt-2">Số tiền thực nhận (₫, chỉ khi ghi nhận thu tiền)</label>
 <input id="rec-amount" class="form-control form-control-sm" type="number" name="amount" min="1" step="1" value="{{ old('amount',$short?:'') }}">
-@if($order->bank_transfer)
+@if($order->bank_transfer && config('shop.sepay.mode')==='disabled')
 <label for="rec-reference" class="form-label small mt-2">Mã giao dịch trên sao kê (khi ghi nhận chuyển khoản)</label>
 <input id="rec-reference" class="form-control form-control-sm" name="reference" maxlength="100" value="{{ old('reference') }}">
+@endif
+@if($refundable > 0 && $order->released_at && $order->settlement_note)
+<p class="small mt-2">Chỉ ghi nhận sau khi đã hoàn tiền bên ngoài và kiểm tra chứng từ.</p>
+<label for="refund-reference" class="form-label small">Mã chứng từ hoàn tiền</label>
+<input id="refund-reference" class="form-control form-control-sm" name="refund_reference" maxlength="100">
+<label for="refunded-amount" class="form-label small">Số tiền đã hoàn (₫)</label>
+<input id="refunded-amount" class="form-control form-control-sm" type="number" name="refunded_amount" min="1" step="1">
 @endif
 <label for="rec-note" class="form-label small mt-2">Ghi chú</label>
 <input id="rec-note" class="form-control form-control-sm" name="note" maxlength="500" value="{{ old('note') }}">

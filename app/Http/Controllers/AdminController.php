@@ -326,7 +326,7 @@ class AdminController extends Controller
     public function updateOrder(Request $request, Order $order, Checkout $checkout)
     {
         Gate::authorize('update', $order);
-        $action = $request->validate(['action' => 'required|in:cod_paid,pending,processing,shipping,completed,cancelled'])['action'];
+        $action = $request->validate(['action' => 'required|in:cod_paid,pending,processing,shipping,completed,cancelled,cancel_paid'])['action'];
         DB::transaction(function () use ($order, $action, $checkout, $request) {
             $order = Order::lockForUpdate()->findOrFail($order->id);
             if ($action === 'cod_paid') {
@@ -338,12 +338,24 @@ class AdminController extends Controller
 
                 return;
             }
+            if ($action === 'cancel_paid') {
+                $reason = $request->validate(['reason' => 'required|string|min:3|max:500'])['reason'];
+                $ledger = app(Reconciliation::class);
+                if (! $order->canCancelPaid() || $ledger->totals($order)['net'] !== (int) $order->paid_amount) {
+                    $this->invalid('action', 'Kiểm tra trạng thái đơn và sổ giao dịch trước khi hủy.');
+                }
+                $order->update(['settlement_note' => 'Hủy chờ hoàn tiền · Admin #'.$request->user()->id.' · '.$reason]);
+                $checkout->release($order, 'review');
+                $ledger->refresh($order);
+
+                return;
+            }
             if (! in_array($action, $order->nextStatuses(), true)) {
                 $this->invalid('action', 'Chuyển trạng thái không hợp lệ.');
             }
             if ($action === 'cancelled') {
                 if ($order->settled()) {
-                    $this->invalid('action', 'Đơn đã thu tiền cần được xử lý hoàn tiền bên ngoài trước khi hủy.');
+                    $this->invalid('action', 'Dùng chức năng hủy đơn đã thu tiền và ghi nhận hoàn tiền sau khi thực hiện.');
                 }
                 $checkout->release($order, $order->payment_status === 'pending' ? 'failed' : $order->payment_status);
                 app(Reconciliation::class)->refresh($order->refresh());
@@ -398,6 +410,16 @@ class AdminController extends Controller
 
                     return 'Đã miễn phần thiếu và xác nhận đã thanh toán.';
                 default:
+                    if ($order->released_at && $order->settlement_note) {
+                        $proof = $request->validate([
+                            'refund_reference' => ['required', 'string', 'max:100', 'regex:/^[A-Za-z0-9][A-Za-z0-9._\/-]{2,99}$/D'],
+                            'refunded_amount' => 'required|integer|min:1',
+                        ]);
+                        if ((int) $proof['refunded_amount'] !== $reconciliation->refundable($order)) {
+                            $this->invalid('refunded_amount', 'Số tiền hoàn không khớp. Vui lòng kiểm tra lại lịch sử giao dịch.');
+                        }
+                        $data['note'] = 'Chứng từ '.$proof['refund_reference'].' · '.$data['note'];
+                    }
                     $amount = $reconciliation->refund($order, $data['note'], $admin);
 
                     return 'Đã ghi nhận hoàn '.number_format($amount, 0, ',', '.').' ₫ cho khách.';

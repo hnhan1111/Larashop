@@ -65,6 +65,12 @@ class Order extends Model
         return $this->payment_status === 'pending' && $this->status !== 'cancelled' && ! $this->released_at;
     }
 
+    public function canCancelPaid(): bool
+    {
+        return $this->settled() && ! $this->released_at && $this->paid_amount > 0
+            && in_array('cancelled', $this->nextStatuses(), true);
+    }
+
     public function nextStatuses(): array
     {
         return match ($this->status) {
