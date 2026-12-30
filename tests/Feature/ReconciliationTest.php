@@ -216,6 +216,21 @@ class ReconciliationTest extends TestCase
         return $this->reconcile($order, ['action' => 'bank_receive', 'amount' => $amount, 'reference' => $reference, 'note' => 'Ghi chú nội bộ']);
     }
 
+    public function test_direct_bank_order_requires_admin_statement_even_with_signed_vnpay_ipn(): void
+    {
+        $this->configureBank();
+        $order = $this->place('bank');
+        $this->get(route('orders.show', $order))->assertOk()
+            ->assertSee('Sao chép')->assertSee('đối chiếu sao kê');
+        $this->assertSame('01', $this->ipn($order, $order->total)['RspCode']);
+        $this->assertTrue($order->fresh()->awaitingPayment());
+        $this->assertSame(0, $order->payments()->count());
+
+        $this->bankReceipt($order, $order->total, 'BANK-DEMO')->assertSessionHasNoErrors();
+        $this->assertSame('paid', $order->fresh()->payment_status);
+        $this->assertSame($this->admin()->id, $order->payments()->sole()->admin_id);
+    }
+
     public function test_pay_later_displays_order_details_and_requires_reconciled_money_before_shipping(): void
     {
         $this->configureBank();

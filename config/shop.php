@@ -15,12 +15,6 @@ return [
         'url' => env('VNPAY_URL', 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html'),
         'return_url' => env('VNPAY_RETURN_URL'),
     ],
-    'sepay' => [
-        'mode' => env('SEPAY_MODE', 'disabled'),
-        'secret' => env('SEPAY_WEBHOOK_SECRET'),
-        'gateway' => env('SEPAY_GATEWAY'),
-        'verified' => env('SEPAY_ACCOUNT_VERIFIED', false),
-    ],
     'bank_transfer' => [
         'bank' => env('SHOP_BANK_NAME'),
         'account' => env('SHOP_BANK_ACCOUNT'),

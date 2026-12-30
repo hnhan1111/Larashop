@@ -2,7 +2,6 @@
 
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AdminController;
-use App\Http\Controllers\BankController;
 use App\Http\Controllers\ShopController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -41,8 +40,6 @@ Route::middleware('active')->group(function () {
         Route::post('/don-hang/{order}/chuyen-khoan', [ShopController::class, 'useBankTransfer'])->name('orders.bank');
         Route::prefix('admin')->name('admin.')->middleware('can:administer')->group(function () {
             Route::get('/', [AdminController::class, 'dashboard'])->name('home');
-            Route::get('/bank', [BankController::class, 'index'])->name('bank');
-            Route::post('/bank/{id}', [BankController::class, 'link'])->whereNumber('id')->name('bank.link');
             Route::get('/stats', [AdminController::class, 'stats'])->name('stats');
             Route::get('/orders', [AdminController::class, 'orders'])->name('orders');
             Route::get('/orders/{order}', [AdminController::class, 'order'])->name('order');

@@ -20,21 +20,6 @@ class Checkout
     {
         $account = array_map(fn ($value) => trim((string) $value), config('shop.bank_transfer'));
 
-        $mode = config('shop.sepay.mode');
-        if ($mode !== 'disabled') {
-            $enabled = match ($mode) {
-                'simulation' => app()->environment('local', 'testing'),
-                'live' => config('shop.sepay.verified') === true,
-                default => false,
-            };
-            if (! $enabled || ! filled(config('shop.sepay.gateway'))
-                || strlen((string) config('shop.sepay.secret')) < 32) {
-                return null;
-            }
-            $account['mode'] = $mode;
-            $account['gateway'] = config('shop.sepay.gateway');
-        }
-
         return $account['bank'] !== '' && $account['holder'] !== '' && ctype_digit($account['account']) ? $account : null;
     }
 

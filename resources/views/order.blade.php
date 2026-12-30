@@ -89,14 +89,8 @@
         @endif
         @endif
     </dl>
-    @if(($order->bank_transfer['mode'] ?? null) === 'simulation')
-        <p class="alert alert-warning small">SIMULATION · Dữ liệu thử nghiệm. Không chuyển tiền thật.</p>
-    @endif
     @unless($admin)
-        @if($qrUrl = app(\App\Services\BankWebhook::class)->qrUrl($order))
-            <img class="img-fluid d-block mx-auto mb-2" width="280" src="{{ $qrUrl }}" alt="VietQR chuyển khoản đơn {{ $order->code }}" referrerpolicy="no-referrer">
-        @endif
-        <p class="small mb-0">Kiểm tra người nhận, số tiền và mã đơn trước khi chuyển. Đơn chỉ được cập nhật sau khi xác minh giao dịch.</p>
+        <p class="small mb-0">Cửa hàng sẽ xác nhận thanh toán sau khi đối chiếu sao kê. Nếu đã chuyển tiền, vui lòng chờ xác nhận trước khi chuyển tiếp.</p>
     @endunless
 </section>
 @endif
@@ -119,7 +113,7 @@
 @if($admin && $order->settlement_note)
     <p class="small">{{ $order->settlement_note }}</p>
 @endif
-@if($admin && ($vnpayReviews->isNotEmpty() || ($order->bank_transfer && config('shop.sepay.mode')==='disabled') || in_array($order->payment_status,['partial','overpaid','review'],true) || ($order->method==='cod' && $order->awaitingPayment())))
+@if($admin && ($vnpayReviews->isNotEmpty() || $order->bank_transfer || in_array($order->payment_status,['partial','overpaid','review'],true) || ($order->method==='cod' && $order->awaitingPayment())))
 @php($canReceive=!$order->bank_transfer&&!$order->released_at&&($order->payment_status==='partial'||($order->method==='cod'&&$order->awaitingPayment())))
 @php($refundable=$rec->refundable($order))
 @php($short=$rec->shortfall($order))
@@ -128,7 +122,7 @@
 <label for="rec-action" class="form-label small">Hành động</label>
 <select required id="rec-action" class="form-select form-select-sm" name="action"><option value="">Chọn</option>
 @if($vnpayReviews->isNotEmpty())<option value="review_vnpay" @selected(old('action')==='review_vnpay')>Xác nhận đã đối chiếu giao dịch VNPay</option>@endif
-@if($order->bank_transfer && config('shop.sepay.mode')==='disabled')<option value="bank_receive" @selected(old('action')==='bank_receive')>Ghi nhận khoản tiền trên sao kê</option>@endif
+@if($order->bank_transfer)<option value="bank_receive" @selected(old('action')==='bank_receive')>Ghi nhận khoản tiền trên sao kê</option>@endif
 @if($canReceive)<option value="receive">Ghi nhận thu tiền (thực nhận)</option>@endif
 @if($order->payment_status==='partial'&&$short>0)<option value="waive">Miễn phần thiếu {{ $vnd($short) }} (tối đa {{ $vnd(config('shop.max_waive')) }})</option>@endif
 @if($refundable>0)<option value="refund">Đã hoàn {{ $vnd($refundable) }} cho khách</option>@endif
@@ -144,7 +138,7 @@
 @endif
 <label for="rec-amount" class="form-label small mt-2">Số tiền thực nhận (₫, chỉ khi ghi nhận thu tiền)</label>
 <input id="rec-amount" class="form-control form-control-sm" type="number" name="amount" min="1" step="1" value="{{ old('amount',$short?:'') }}">
-@if($order->bank_transfer && config('shop.sepay.mode')==='disabled')
+@if($order->bank_transfer)
 <label for="rec-reference" class="form-label small mt-2">Mã giao dịch trên sao kê (khi ghi nhận chuyển khoản)</label>
 <input id="rec-reference" class="form-control form-control-sm" name="reference" maxlength="100" value="{{ old('reference') }}">
 @endif
