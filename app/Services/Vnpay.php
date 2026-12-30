@@ -86,6 +86,11 @@ class Vnpay
         }
         try {
             return DB::transaction(function () use ($query, $checkout, $reply) {
+                // SQLite bỏ qua FOR UPDATE. Lấy khóa ghi trước lần đọc đầu tiên
+                // để hai IPN không cùng nâng khóa đọc lên khóa ghi.
+                if (DB::connection()->getDriverName() === 'sqlite') {
+                    DB::statement('UPDATE orders SET id = id WHERE 0');
+                }
                 $order = Order::where('code', $query['vnp_TxnRef'] ?? '')->where('method', 'vnpay')->lockForUpdate()->first();
                 if (! $order) {
                     return $reply('01', 'Order not found');
