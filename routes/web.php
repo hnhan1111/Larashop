@@ -38,9 +38,12 @@ Route::middleware('active')->group(function () {
         Route::post('/dat-hang', [ShopController::class, 'place'])->block(10, 10);
         Route::get('/don-hang', [ShopController::class, 'orders'])->name('orders');
         Route::get('/don-hang/{order}', [ShopController::class, 'order'])->name('orders.show');
+        Route::get('/don-hang/{order}/trang-thai', [ShopController::class, 'orderStatus'])
+            ->middleware('throttle:30,1')->name('orders.status');
         Route::post('/don-hang/{order}/chuyen-khoan', [ShopController::class, 'useBankTransfer'])->name('orders.bank');
         Route::prefix('admin')->name('admin.')->middleware('can:administer')->group(function () {
             Route::get('/', [AdminController::class, 'dashboard'])->name('home');
+            Route::get('/transactions', \App\Http\Controllers\TransactionController::class)->name('transactions');
             Route::get('/bank', [BankController::class, 'index'])->name('bank');
             Route::post('/bank/{id}', [BankController::class, 'link'])->whereNumber('id')->name('bank.link');
             Route::get('/stats', [AdminController::class, 'stats'])->name('stats');

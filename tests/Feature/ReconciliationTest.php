@@ -216,6 +216,24 @@ class ReconciliationTest extends TestCase
         return $this->reconcile($order, ['action' => 'bank_receive', 'amount' => $amount, 'reference' => $reference, 'note' => 'Ghi chú nội bộ']);
     }
 
+    public function test_order_tracking_is_private_read_only_and_changes_after_receipt(): void
+    {
+        $this->configureBank();
+        $order = $this->place('bank');
+        $url = route('orders.status', $order);
+        $initial = $this->getJson($url)->assertOk()->assertJsonCount(2)
+            ->assertJsonStructure(['version', 'now'])->json('version');
+        $this->assertSame($order->trackingVersion(), $initial);
+        $this->assertTrue($order->fresh()->awaitingPayment());
+        $this->actingAs(User::factory()->create())->getJson($url)->assertForbidden();
+        $this->bankReceipt($order, 1000, 'DEMO-TRACK')->assertSessionHasNoErrors();
+        $this->actingAs($order->user);
+        $updated = $this->getJson($url)->assertOk();
+        $this->assertStringContainsString('no-store', $updated->headers->get('Cache-Control'));
+        $this->assertNotSame($initial, $updated->json('version'));
+        $this->assertSame('partial', $order->fresh()->payment_status);
+    }
+
     public function test_direct_bank_order_requires_admin_statement_even_with_signed_vnpay_ipn(): void
     {
         $this->configureBank();

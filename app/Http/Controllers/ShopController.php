@@ -176,6 +176,16 @@ class ShopController extends Controller
         return view('order', ['order' => $order->load(['items', 'payments']), 'admin' => false, 'canSwitchToBank' => $canSwitchToBank]);
     }
 
+    public function orderStatus(Order $order)
+    {
+        Gate::authorize('view', $order);
+
+        return response()->json([
+            'version' => $order->trackingVersion(),
+            'now' => now()->timestamp,
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
     public function useBankTransfer(Order $order, Checkout $checkout)
     {
         Gate::authorize('pay', $order);

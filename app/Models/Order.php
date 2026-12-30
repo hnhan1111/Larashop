@@ -60,6 +60,16 @@ class Order extends Model
             ->where('amount', '!=', $this->total)->whereNull('amount_reviewed_at');
     }
 
+    /** Dấu phiên bản cho giao diện, không đưa thông tin ngân hàng vào phản hồi. */
+    public function trackingVersion(): string
+    {
+        return hash('sha256', json_encode([
+            $this->status, $this->payment_status, $this->paid_amount, $this->expires_at?->timestamp,
+            (bool) $this->bank_transfer, $this->payments()->count(),
+            $this->method === 'vnpay' && $this->unreviewedVnpayPayments()->exists(),
+        ], JSON_THROW_ON_ERROR));
+    }
+
     public function awaitingPayment(): bool
     {
         return $this->payment_status === 'pending' && $this->status !== 'cancelled' && ! $this->released_at;
