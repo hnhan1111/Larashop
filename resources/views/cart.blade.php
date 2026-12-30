@@ -1,7 +1,8 @@
 @extends('layout')
 @section('title','Giỏ hàng')
 @section('body')
-<h1 class="mb-4">Giỏ hàng</h1>
+<a class="back-shop" href="{{ route('catalog') }}">← Tiếp tục mua sắm</a>
+<h1 class="purchase-title">Giỏ hàng</h1>
 @if(!$quote['lines'] && !$quote['missing'])<div class="surface p-5 text-center"><p>Giỏ hàng của bạn đang trống.</p><a href="{{ route('catalog') }}" class="btn btn-primary">Mua sắm</a></div>
 @else
 <div class="row g-4">
@@ -23,7 +24,7 @@
 <form class="surface p-3 mb-3" method="post" action="{{ route('cart.item') }}">@csrf<input name="sku_id" value="{{ $id }}" type="hidden"><input name="action" value="set" type="hidden"><input name="quantity" value="0" type="hidden">Sản phẩm đã bị xóa. <button class="btn btn-outline-danger ms-2">Xóa khỏi giỏ</button></form>
 @endforeach
 </div>
-<div class="col-lg-4"><section class="surface p-4">
+<div class="col-lg-4"><section class="surface p-4 order-summary">
 <h2 class="h5 mb-3">Tóm tắt đơn hàng</h2>
 <form class="mb-3" method="post" action="{{ route('cart.voucher') }}">@csrf<label class="form-label" for="cart-code">Mã giảm giá</label><div class="input-group"><input class="form-control" id="cart-code" name="code" value="{{ $state['voucher'] ?? '' }}" maxlength="40"><button class="btn btn-outline-primary">Áp dụng</button></div></form>
 @if(!empty($state['voucher']))<form method="post" action="{{ route('cart.voucher') }}" class="mb-2">@csrf<button class="btn btn-link p-0">Bỏ mã giảm giá</button></form>@endif

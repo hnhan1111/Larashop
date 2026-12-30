@@ -1,33 +1,71 @@
 @extends('layout')
 @section('title','Đặt hàng')
 @section('body')
-<h1 class="mb-4">Đặt hàng</h1>
-<form method="post" action="{{ route('checkout') }}" class="row g-4">@csrf<input type="hidden" name="checkout_token" value="{{ $intent }}">
-<div class="col-lg-8"><section class="surface p-4">
-<h2 class="h5 mb-3">Thông tin giao hàng</h2>
-@foreach(['name'=>'Họ và tên','phone'=>'Điện thoại','address'=>'Địa chỉ'] as $key=>$label)
-<div class="mb-3"><label for="ship-{{ $key }}" class="form-label">{{ $label }}</label><input class="form-control" id="ship-{{ $key }}" name="{{ $key }}" @if($key==='phone') type="tel" @endif value="{{ old($key,auth()->user()->{$key}) }}" required></div>
+<nav class="purchase-path" aria-label="Quy trình mua hàng"><a href="{{ route('cart') }}">Giỏ hàng</a><i class="fa-solid fa-chevron-right"></i><strong aria-current="step">Đặt hàng</strong><i class="fa-solid fa-chevron-right"></i> Xác nhận</nav>
+<h1 class="purchase-title">Đặt hàng</h1>
+<form method="post" action="{{ route('checkout') }}" class="row g-4 checkout-form">
+@csrf
+<input type="hidden" name="checkout_token" value="{{ $intent }}">
+<div class="col-lg-7">
+<section class="surface purchase-panel">
+<h2><span>01</span> Thông tin giao hàng</h2>
+<div class="row g-3">
+@foreach(['name'=>['Họ và tên','name',100],'phone'=>['Điện thoại','tel',20],'address'=>['Địa chỉ','street-address',255]] as $key=>[$label,$autocomplete,$length])
+<div class="{{ $key==='address'?'col-12':'col-sm-6' }}">
+<label for="ship-{{ $key }}" class="form-label">{{ $label }}</label>
+<input class="form-control @error($key) is-invalid @enderror" id="ship-{{ $key }}" name="{{ $key }}" autocomplete="{{ $autocomplete }}" maxlength="{{ $length }}" @if($key==='phone') type="tel" @endif value="{{ old($key,auth()->user()->{$key}) }}" required>
+@error($key)<div class="invalid-feedback">{{ $message }}</div>@enderror
+</div>
 @endforeach
-<div class="mb-4"><label for="ship-note" class="form-label">Ghi chú</label><textarea class="form-control" id="ship-note" name="note" maxlength="1000">{{ old('note') }}</textarea></div>
-<fieldset><legend class="h5">Thanh toán</legend>
-<div class="form-check"><input class="form-check-input" id="pay-cod" type="radio" name="method" value="cod" @checked(old('method','cod')==='cod')><label class="form-check-label" for="pay-cod">Thanh toán khi nhận hàng (COD)</label></div>
-<div class="form-check"><input class="form-check-input" id="pay-vnp" type="radio" name="method" value="vnpay" @disabled(!$vnpay) @checked($vnpay&&old('method')==='vnpay')><label class="form-check-label" for="pay-vnp">VNPay @unless($vnpay) (chưa cấu hình) @endunless</label></div>
-@if($bank)
-<div class="form-check"><input class="form-check-input" id="pay-bank" type="radio" name="method" value="bank" @checked(old('method')==='bank')><label class="form-check-label" for="pay-bank">Chuyển khoản ngân hàng sau khi đặt hàng @if(config('shop.sepay.mode')==='simulation') (SIMULATION · Không chuyển tiền thật) @endif</label></div>
-@endif
-</fieldset></section></div>
-<div class="col-lg-4"><section class="surface p-4"><h2 class="h5 mb-3">Tóm tắt đơn hàng</h2>
-<ul class="list-unstyled">
+<div class="col-12"><label for="ship-note" class="form-label">Ghi chú <span class="text-secondary fw-normal">(không bắt buộc)</span></label>
+<textarea class="form-control" rows="2" id="ship-note" name="note" maxlength="1000" placeholder="Ví dụ, giao hàng trong giờ hành chính">{{ old('note') }}</textarea></div>
+</div>
+</section>
+@php
+    $canVnp = $vnpay && $quote['total']>=5000 && $quote['total']<1000000000;
+    $canBank = $bank && $quote['total']>0;
+    $options = [
+        'vnpay'=>['VNPay','fa-credit-card',$canVnp?'Thanh toán trên cổng VNPay. Đơn được giữ trong 15 phút.':($vnpay?'Giá trị đơn nằm ngoài hạn mức VNPay.':'VNPay chưa được cấu hình.'),$canVnp],
+        'cod'=>['Thanh toán khi nhận hàng (COD)','fa-truck','Trả tiền cho nhân viên giao hàng khi nhận sản phẩm.',true],
+    ];
+    if ($canBank) {
+        $options['bank']=['Chuyển khoản ngân hàng sau khi đặt hàng','fa-building-columns',match(config('shop.sepay.mode')){
+            'simulation'=>'SIMULATION · Chỉ dùng dữ liệu thử. Không chuyển tiền thật.',
+            'live'=>'Quét VietQR hoặc chuyển theo mã đơn. Hệ thống tự kiểm tra giao dịch.',
+            default=>'Dùng mã đơn làm nội dung chuyển khoản. Cửa hàng sẽ đối chiếu sao kê.',
+        },true];
+    }
+    $selected = old('method','cod');
+@endphp
+<fieldset class="surface purchase-panel mt-4">
+<legend><span>02</span> Phương thức thanh toán</legend>
+@foreach($options as $method=>[$title,$icon,$detail,$enabled])
+<label class="payment-choice">
+<input type="radio" name="method" value="{{ $method }}" @disabled(!$enabled) @checked($selected===$method && $enabled) required>
+<i class="fa-solid {{ $icon }}" aria-hidden="true"></i>
+<span><strong>{{ $title }}</strong><small>{{ $detail }}</small></span>
+</label>
+@endforeach
+</fieldset>
+</div>
+<div class="col-lg-5">
+<section class="surface purchase-panel order-summary">
+<h2>Tóm tắt đơn hàng <a href="{{ route('cart') }}">Sửa giỏ hàng</a></h2>
+<ul class="list-unstyled mb-4">
 @foreach($quote['lines'] as $line)
-    @php($sku = $line['sku'])
-    <li class="small mb-2">
-        <div>{{ $sku->product->name }} × {{ $line['quantity'] }}</div>
-        <div class="text-secondary">Mã hàng: {{ $sku->sku }} @foreach($sku->options as $key=>$value) · {{ $key }} {{ $value }} @endforeach</div>
-    </li>
+@php($sku = $line['sku'])
+<li class="summary-item">
+<img src="{{ $sku->product->imageUrl() }}" width="60" height="74" alt="">
+<div><strong>{{ $sku->product->name }}</strong>
+<small>{{ $sku->sku }} @foreach($sku->options as $key=>$value) · {{ $key }} {{ $value }} @endforeach</small>
+<small>Số lượng {{ $line['quantity'] }}</small></div>
+<b>{{ number_format($line['amount'],0,',','.') }} ₫</b>
+</li>
 @endforeach
 </ul>
 @include('parts.totals')
-<button class="btn btn-primary w-100">Xác nhận đặt hàng</button>
-</section></div>
+<button class="btn btn-primary w-100 py-3" type="submit">Xác nhận đặt hàng <i class="fa-solid fa-arrow-right ms-2"></i></button>
+</section>
+</div>
 </form>
 @endsection

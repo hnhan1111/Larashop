@@ -2,33 +2,47 @@
 @section('title',$order->code)
 @section('body')
 <a href="{{ route($admin?'admin.orders':'orders') }}">← Danh sách đơn hàng</a>
-<h1 class="mt-2 mb-4">Đơn {{ $order->code }}</h1>
+<div class="order-head">
+<h1>Đơn {{ $order->code }}</h1>
+<span>Đặt lúc {{ $order->created_at->format('H:i · d/m/Y') }}</span>
+</div>
+@unless($admin)
+@include('parts.tracking')
+@endunless
+@if($order->status!=='cancelled')
+@php($step=array_search($order->status,['pending','processing','shipping','completed'],true))
+<ol class="order-progress" aria-label="Tiến độ đơn hàng">
+@foreach(['Tiếp nhận','Xử lý','Đang giao','Hoàn thành'] as $label)
+<li @class(['reached'=>$loop->index<=$step]) @if($loop->index===$step) aria-current="step" @endif><i class="fa-solid {{ $loop->index<$step?'fa-check':'fa-circle' }}"></i>{{ $label }}</li>
+@endforeach
+</ol>
+@endif
 <div class="row g-4">
-<div class="col-lg-8"><div class="surface p-4"><h2 class="h5">Sản phẩm đã đặt</h2><div class="table-responsive"><table class="table mb-0"><thead><tr><th>Sản phẩm</th><th>SL</th><th>Đơn giá</th><th>Giảm</th></tr></thead><tbody>
+<div class="col-lg-7 order-lg-first order-last order-content"><div class="surface p-4"><h2 class="h5">Sản phẩm đã đặt</h2><div class="table-responsive"><table class="table mb-0"><thead><tr><th>Sản phẩm</th><th>SL</th><th>Đơn giá</th><th>Giảm</th></tr></thead><tbody>
 @foreach($order->items as $item)
-<tr><td>{{ $item->name }}<br><small class="text-secondary">Mã hàng: {{ $item->sku }} @foreach($item->options as $key=>$value) · {{ $key }} {{ $value }} @endforeach</small></td><td>{{ $item->quantity }}</td><td class="text-nowrap">{{ number_format($item->price,0,',','.') }} ₫</td><td class="text-nowrap">{{ number_format($item->discount,0,',','.') }} ₫</td></tr>
+<tr><td data-label="Sản phẩm">{{ $item->name }}<br><small class="text-secondary">Mã hàng: {{ $item->sku }} @foreach($item->options as $key=>$value) · {{ $key }} {{ $value }} @endforeach</small></td><td data-label="Số lượng">{{ $item->quantity }}</td><td data-label="Đơn giá" class="text-nowrap">{{ number_format($item->price,0,',','.') }} ₫</td><td data-label="Giảm" class="text-nowrap">{{ number_format($item->discount,0,',','.') }} ₫</td></tr>
 @endforeach
 </tbody></table></div></div>
 <div class="surface p-4 mt-4"><h2 class="h5">Giao hàng</h2><p class="mb-1">{{ $order->name }} · {{ $order->phone }}</p><p class="mb-1">{{ $order->address }}</p><p class="mb-0 preserve-lines">{{ $order->note }}</p></div>
-<div class="surface p-4 mt-4">
+<div class="surface p-4 mt-4" id="payments">
 <h2 class="h5">Lịch sử thanh toán</h2>
 <div class="table-responsive"><table class="table mb-0">
 <thead><tr><th>Mã giao dịch</th><th>Loại</th><th>Số tiền</th>@if($admin)<th>Ghi chú</th>@endif<th>Thời điểm</th></tr></thead>
 <tbody>
 @forelse($order->payments as $payment)
 <tr>
-    <td>{{ $payment->payload['bank_reference'] ?? $payment->transaction_no ?? '—' }}</td>
-    <td>{{ \App\Services\Reconciliation::RESULTS[$payment->result] ?? $payment->result }}</td>
-    <td class="text-nowrap">{{ $payment->result==='refund'?'−':'' }}{{ number_format($payment->amount,0,',','.') }} ₫</td>
-    @if($admin)<td class="small">{{ $payment->note ?? '—' }}</td>@endif
-    <td>{{ $payment->created_at->format('d/m/Y H:i:s') }}</td>
+    <td data-label="Mã giao dịch">{{ $payment->payload['bank_reference'] ?? $payment->transaction_no ?? '—' }}</td>
+    <td data-label="Loại">{{ \App\Services\Reconciliation::RESULTS[$payment->result] ?? $payment->result }}</td>
+    <td data-label="Số tiền" class="text-nowrap">{{ $payment->result==='refund'?'−':'' }}{{ number_format($payment->amount,0,',','.') }} ₫</td>
+    @if($admin)<td data-label="Ghi chú" class="small">{{ $payment->note ?? '—' }}</td>@endif
+    <td data-label="Thời điểm">{{ $payment->created_at->format('d/m/Y H:i:s') }}</td>
 </tr>
 @empty<tr><td colspan="{{ $admin ? 5 : 4 }}">Chưa có giao dịch.</td></tr>
 @endforelse
 </tbody></table></div>
 </div>
 </div>
-<div class="col-lg-4"><section class="surface p-4">
+<div class="col-lg-5"><section class="surface p-4 order-panel">
 <h2 class="h5">Tóm tắt đơn hàng</h2>
 <p class="mb-2"><span class="status-pill status-{{ $order->status }}">{{ \App\Models\Order::STATES[$order->status] }}</span></p>
 <p>{{ $order->paymentMethodLabel() }} · <span class="status-pill status-{{ $order->payment_status }}">{{ \App\Models\Order::PAYMENT[$order->payment_status] }}</span></p>
@@ -52,14 +66,14 @@
 @if($order->payment_status==='overpaid')<div class="alert alert-info small">Đã nhận thừa <strong>{{ $vnd($rec->refundable($order)) }}</strong>. @if($admin)Cần hoàn lại cho khách.@else Cửa hàng sẽ hoàn lại phần thừa cho bạn.@endif</div>@endif
 @if($order->payment_status==='review'&&!$admin)<div class="alert alert-info small">Đơn đã hủy hoặc hết hạn nhưng cửa hàng đã nhận <strong>{{ $vnd($order->paid_amount) }}</strong>. Số tiền này sẽ được hoàn lại cho bạn.</div>@endif
 @if($canSwitchToBank ?? false)
-<form method="post" action="{{ route('orders.bank', $order) }}" class="border rounded p-3 mb-3">
+<form data-before-expiry method="post" action="{{ route('orders.bank', $order) }}" class="border rounded p-3 mb-3">
     @csrf
     <p class="small mb-2">Nếu QR VNPay lỗi, bạn có thể dùng tài khoản ngân hàng của cửa hàng để thanh toán đơn này. Nếu tài khoản đã bị trừ tiền, hãy chờ xác nhận trước khi thanh toán lần nữa.</p>
     <button class="btn btn-outline-primary btn-sm">Chuyển sang chuyển khoản ngân hàng</button>
 </form>
 @endif
 @if($order->bank_transfer && ($admin || $order->payment_status === 'partial' || ($order->awaitingPayment() && $order->expires_at?->isFuture())))
-<section class="border rounded p-3 mb-3">
+<section class="transfer-box" @unless($admin) data-before-expiry @endunless>
     <h3 class="h6">Thông tin chuyển khoản</h3>
     <dl class="small mb-2">
         <dt>Ngân hàng</dt><dd>{{ $order->bank_transfer['bank'] }}</dd>
@@ -94,7 +108,8 @@
     @endif
     @unless($admin)
         @if($qrUrl = app(\App\Services\BankWebhook::class)->qrUrl($order))
-            <img class="img-fluid d-block mx-auto mb-2" width="280" src="{{ $qrUrl }}" alt="VietQR chuyển khoản đơn {{ $order->code }}" referrerpolicy="no-referrer">
+            <img data-qr class="img-fluid mx-auto mb-2" width="280" src="{{ $qrUrl }}" alt="VietQR chuyển khoản đơn {{ $order->code }}" referrerpolicy="no-referrer">
+            <p hidden data-qr-error role="alert" class="small text-danger">Không tải được VietQR. Bạn có thể nhập thông tin chuyển khoản bên trên.</p>
         @endif
         <p class="small mb-0">Kiểm tra người nhận, số tiền và mã đơn trước khi chuyển. @if(config('shop.sepay.mode')==='disabled')Cửa hàng sẽ xác nhận sau khi đối chiếu sao kê.@else Đơn chỉ được cập nhật sau khi xác minh giao dịch.@endif</p>
     @endunless

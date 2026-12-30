@@ -6,7 +6,7 @@
 <title>@yield('title', 'Thời trang mỗi ngày') · {{ $siteName }}</title>
 @vite('resources/js/app.js')
 </head>
-<body>
+<body class="{{ request()->routeIs('admin.*')?'backoffice':'shop' }}">
 <a class="visually-hidden-focusable position-absolute bg-white p-2 z-3" href="#main">Đến nội dung chính</a>
 @if(request()->routeIs('admin.*'))
 <div class="admin-shell">
@@ -16,6 +16,7 @@
 <nav class="p-3 d-grid gap-1">
 <a class="{{ request()->routeIs('admin.home')?'selected':'' }}" href="{{ route('admin.home') }}"><i class="fa-solid fa-chart-line"></i> Tổng quan</a>
 <a class="{{ request()->routeIs('admin.order*')?'selected':'' }}" href="{{ route('admin.orders') }}"><i class="fa-solid fa-receipt"></i> Đơn hàng</a>
+<a class="{{ request()->routeIs('admin.transactions','admin.bank*')?'selected':'' }}" href="{{ route('admin.transactions') }}"><i class="fa-solid fa-money-bill-transfer"></i> Giao dịch</a>
 @foreach(\App\Services\AdminCatalog::SECTIONS as $key=>$entry)
 <a class="{{ request()->route('section')===$key?'selected':'' }}" href="{{ route('admin.index',$key) }}"><i class="fa-solid fa-{{ $entry[3] }}"></i> {{ $entry[0] }}</a>
 @endforeach
@@ -26,25 +27,36 @@
 <div class="admin-body">
 <header class="admin-header"><button class="btn btn-outline-primary d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#admin-nav" aria-label="Mở menu"><i class="fa-solid fa-bars"></i></button><span class="ms-auto"><i class="fa-regular fa-circle-user me-2"></i>{{ auth()->user()->name }}</span></header>
 @else
+@if(config('shop.free_shipping')>0)
+<div class="delivery-strip"><i class="fa-solid fa-truck-fast" aria-hidden="true"></i> Miễn phí vận chuyển cho đơn từ {{ number_format(config('shop.free_shipping'),0,',','.') }} ₫</div>
+@endif
 <header class="site-header">
-<nav class="navbar navbar-expand-lg container-xl py-3" aria-label="Điều hướng chính">
-<a href="{{ route('home') }}" class="brand me-lg-4"><i class="fa-solid fa-bag-shopping"></i> {{ $siteName }}</a>
-<button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#site-nav" aria-controls="site-nav" aria-expanded="false" aria-label="Mở menu"><span class="navbar-toggler-icon"></span></button>
-<div id="site-nav" class="collapse navbar-collapse gap-3">
-<div class="navbar-nav me-auto">
+<nav class="navbar navbar-expand-lg container-xl shop-nav" aria-label="Điều hướng chính">
+<button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#site-nav" aria-controls="site-nav" aria-expanded="false" aria-label="Mở menu"><i class="fa-solid fa-bars"></i></button>
+<a href="{{ route('home') }}" class="brand wordmark">{{ $siteName }}</a>
+<div id="site-nav" class="collapse navbar-collapse">
+<div class="navbar-nav">
 @foreach(['home'=>'Trang chủ','catalog'=>'Sản phẩm','promotions'=>'Khuyến mãi','news'=>'Tin tức'] as $key=>$label)
-<a class="nav-link {{ request()->routeIs($key)?'active':'' }}" href="{{ route($key) }}">{{ $label }}</a>
+<a class="nav-link {{ request()->routeIs($key)?'active':'' }}" @if(request()->routeIs($key)) aria-current="page" @endif href="{{ route($key) }}">{{ $label }}</a>
 @endforeach
 </div>
 <form class="search" action="{{ route('catalog') }}"><label class="visually-hidden" for="nav-search">Tìm sản phẩm</label><input id="nav-search" name="q" value="{{ request()->routeIs('catalog')?request('q'):'' }}" placeholder="Tìm sản phẩm…" maxlength="100"><button type="submit" aria-label="Tìm kiếm"><i class="fa-solid fa-magnifying-glass"></i></button></form>
-<a class="btn btn-light position-relative" href="{{ route('cart') }}" aria-label="Giỏ hàng"><i class="fa-solid fa-cart-shopping"></i><span class="cart-count" data-cart-count>{{ array_sum((auth()->user()?->cart ?? session('cart',[]))['items'] ?? []) }}</span></a>
+</div>
+<div class="shop-tools">
 @auth
-<div class="dropdown"><button class="btn btn-outline-primary dropdown-toggle" type="button" data-bs-toggle="dropdown"><i class="fa-regular fa-user me-1"></i>{{ auth()->user()->name }}</button>
-<div class="dropdown-menu dropdown-menu-end"><a class="dropdown-item" href="{{ route('profile') }}">Tài khoản</a><a class="dropdown-item" href="{{ route('orders') }}">Đơn hàng</a>@can('administer')<a class="dropdown-item" href="{{ route('admin.home') }}">Quản trị</a>@endcan
-<form method="post" action="{{ route('logout') }}">@csrf<button class="dropdown-item">Đăng xuất</button></form></div></div>
+<div class="dropdown">
+<button class="shop-icon" aria-label="Tài khoản" type="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="fa-regular fa-user"></i></button>
+<div class="dropdown-menu dropdown-menu-end">
+<span class="dropdown-header text-truncate">{{ auth()->user()->name }}</span>
+<a class="dropdown-item" href="{{ route('profile') }}">Tài khoản</a><a class="dropdown-item" href="{{ route('orders') }}">Đơn hàng</a>
+@can('administer')<a class="dropdown-item" href="{{ route('admin.home') }}">Quản trị</a>@endcan
+<form method="post" action="{{ route('logout') }}">@csrf<button class="dropdown-item">Đăng xuất</button></form></div>
+</div>
 @else
-<div class="d-flex gap-2"><a class="btn btn-outline-primary" href="{{ route('login') }}">Đăng nhập</a><a class="btn btn-primary" href="{{ route('register') }}">Đăng ký</a></div>
+<a class="shop-icon" href="{{ route('login') }}" aria-label="Đăng nhập"><i class="fa-regular fa-user"></i><span class="d-none d-xl-inline">Đăng nhập</span></a>
+<a class="d-none d-xl-inline shop-register" href="{{ route('register') }}">Đăng ký</a>
 @endauth
+<a class="shop-icon position-relative" href="{{ route('cart') }}" aria-label="Giỏ hàng"><i class="fa-solid fa-bag-shopping"></i><span class="cart-count" data-cart-count aria-live="polite">{{ array_sum((auth()->user()?->cart ?? session('cart',[]))['items'] ?? []) }}</span></a>
 </div>
 </nav>
 </header>
@@ -63,9 +75,10 @@
 @php
     $hotline=\App\Models\Setting::getValue('hotline');
 @endphp
+<button class="d-lg-none btn btn-outline-light" data-bs-toggle="offcanvas" data-bs-target="#chat-panel"><i class="fa-regular fa-comment-dots me-2"></i>Trợ lý mua sắm</button>
 @if($hotline)<a href="tel:{{ preg_replace('/[^0-9+]/','',$hotline) }}"><i class="fa-solid fa-phone"></i> {{ $hotline }}</a>@endif</div>
 </div></footer>
-<button class="chat-launch btn btn-primary shadow" data-bs-toggle="offcanvas" data-bs-target="#chat-panel" aria-label="Mở trợ lý tư vấn"><i class="fa-regular fa-comment-dots"></i></button>
+<button class="chat-launch btn btn-primary shadow d-none d-lg-block" data-bs-toggle="offcanvas" data-bs-target="#chat-panel" aria-label="Mở trợ lý tư vấn"><i class="fa-regular fa-comment-dots"></i></button>
 <div class="offcanvas offcanvas-end" id="chat-panel" aria-labelledby="chat-title">
 <div class="offcanvas-header"><h2 class="h5 offcanvas-title" id="chat-title">Trợ lý mua sắm</h2><button class="btn-close" data-bs-dismiss="offcanvas" aria-label="Đóng"></button></div>
 <div class="offcanvas-body d-flex flex-column gap-3"><p>Bạn đang tìm mẫu nào?</p><div id="chat-log" class="flex-grow-1 overflow-auto" role="log"></div>

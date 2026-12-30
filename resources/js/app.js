@@ -1,6 +1,10 @@
 import 'bootstrap/dist/css/bootstrap.min.css';
 import '@fortawesome/fontawesome-free/css/all.min.css';
 import '../css/app.css';
+import '../css/shop.css';
+import '../css/storefront.css';
+import '../css/transactions.css';
+import './tracking.js';
 import 'bootstrap';
 
 const money = new Intl.NumberFormat('vi-VN', {style: 'currency', currency: 'VND'});

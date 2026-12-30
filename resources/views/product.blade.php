@@ -1,26 +1,26 @@
 @extends('layout')
 @section('title',$product->name)
 @section('body')
-<nav aria-label="Đường dẫn" class="mb-3 small"><a href="{{ route('catalog') }}">Sản phẩm</a> / <a href="{{ route('catalog',['category'=>$product->category->slug]) }}">{{ $product->category->name }}</a></nav>
-<div class="row g-4">
-<div class="col-md-6"><div class="surface p-3">
+<nav aria-label="Đường dẫn" class="detail-path"><a href="{{ route('catalog') }}">Sản phẩm</a> <i class="fa-solid fa-chevron-right" aria-hidden="true"></i> <a href="{{ route('catalog',['category'=>$product->category->slug]) }}">{{ $product->category->name }}</a></nav>
+<div class="row g-4 g-xl-5 shop-detail">
+<div class="col-md-6"><div class="detail-media">
 @php
     $first=$product->images->first();
 @endphp
 <img id="main-image" class="main-product-image" src="{{ $first?route('image',[$first->id,$first->updated_at->timestamp]):asset('fashion/tee.webp') }}" alt="{{ $product->name }}" width="512" height="512">
-@if($product->images->count()>1)<div class="gallery mt-3">@foreach($product->images as $image)
+@if($product->images->count()>1)<div class="gallery">@foreach($product->images as $image)
 @php
     $url=route('image',[$image->id,$image->updated_at->timestamp]);
 @endphp
 <button type="button" data-gallery="{{ $url }}" aria-label="Xem ảnh {{ $loop->iteration }}" aria-pressed="{{ $loop->first?'true':'false' }}"><img src="{{ $url }}" alt="" width="58" height="58" loading="lazy"></button>
 @endforeach</div>@endif
 </div></div>
-<div class="col-md-6"><div class="surface p-4 p-xl-5">
-<p class="category-label">{{ $product->category->name }}</p><h1 class="display-6 fw-bold">{{ $product->name }}</h1>
+<div class="col-md-6"><div class="detail-copy">
+<p class="category-label">{{ $product->category->name }}</p><h1 class="detail-title">{{ $product->name }}</h1>
 @php
     $initial=$product->variable?null:$product->offers->first();
 @endphp
-<div class="d-flex gap-3 align-items-baseline price-panel my-3" aria-live="polite"><strong class="price fs-3" data-price>{{ $initial?'': 'Từ ' }}{{ number_format($initial?->price ?? $product->offers->min('price'),0,',','.') }} ₫</strong><del class="text-secondary" data-original @if(!$initial || $initial->original_price<=$initial->price) hidden @endif>{{ $initial?number_format($initial->original_price,0,',','.').' ₫':'' }}</del></div>
+<div class="d-flex flex-wrap gap-2 align-items-baseline detail-price" aria-live="polite"><strong class="price fs-4" data-price>{{ $initial?'': 'Từ ' }}{{ number_format($initial?->price ?? $product->offers->min('price'),0,',','.') }} ₫</strong><del class="text-secondary" data-original @if(!$initial || $initial->original_price<=$initial->price) hidden @endif>{{ $initial?number_format($initial->original_price,0,',','.').' ₫':'' }}</del></div>
 <form method="post" action="{{ route('cart.item') }}" id="buy-form" data-variants="{{ $product->offers->map->only(['id','sku','options','price','original_price','stock'])->toJson() }}" data-variable="{{ (int)$product->variable }}">
 @csrf<input type="hidden" name="action" value="add"><input type="hidden" name="sku_id" value="{{ $initial?->id }}">
 <div class="row g-3">
@@ -33,7 +33,7 @@
     <span data-stock class="text-secondary">{{ $initial?($initial->stock?'Còn '.$initial->stock.' sản phẩm':'Hết hàng'):'Chọn phiên bản để xem tình trạng hàng.' }}</span>
 </div>
 </div>
-<button class="btn btn-primary w-100 mt-4 py-3" @disabled(!$initial?->stock)><i class="fa-solid fa-cart-plus me-2"></i> Thêm vào giỏ</button>
+<button type="submit" class="btn btn-primary w-100 mt-4 py-3" @disabled(!$initial?->stock)><i class="fa-solid fa-bag-shopping me-2" aria-hidden="true"></i> Thêm vào giỏ</button>
 <p class="mt-2 mb-0" data-buy-message role="status"></p>
 </form>
 <hr class="my-4"><h2 class="h6">Mô tả sản phẩm</h2><div class="preserve-lines text-secondary">{{ $product->description }}</div>
