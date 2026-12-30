@@ -193,6 +193,17 @@ class ShopTest extends TestCase
         $this->assertEquals(0, Voucher::where('code', 'KM10')->value('used'));
     }
 
+    public function test_incomplete_signed_ipn_does_not_cancel_or_credit_the_order(): void
+    {
+        $order = $this->vnpayOrder();
+        foreach (['01', '0', '05', '99'] as $status) {
+            $query = $this->ipnData($order, ['vnp_TransactionStatus' => $status]);
+            $this->getJson(route('vnpay.ipn', $query))->assertJsonPath('RspCode', '99');
+            $this->assertTrue($order->fresh()->awaitingPayment());
+            $this->assertSame(0, $order->payments()->count());
+        }
+    }
+
     public function test_ipn_checks_signature_amount_and_duplicates_while_return_is_read_only(): void
     {
         $order = $this->vnpayOrder();

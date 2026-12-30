@@ -90,7 +90,15 @@ class Vnpay
                 if (! $order) {
                     return $reply('01', 'Order not found');
                 }
-                $success = ($query['vnp_ResponseCode'] ?? '') === '00' && ($query['vnp_TransactionStatus'] ?? '') === '00';
+                $status = $query['vnp_TransactionStatus'] ?? '';
+                $response = $query['vnp_ResponseCode'] ?? '';
+                // Chỉ trạng thái kết thúc mới được ghi sổ hoặc giải phóng hàng.
+                if (! in_array($status, ['00', '02'], true)
+                    || ! preg_match('/^\d{2}$/D', $response)
+                    || ($status === '00' && $response !== '00')) {
+                    return $reply('99', 'Unconfirmed transaction status');
+                }
+                $success = $status === '00';
                 $matches = $this->amountMatches($order, $query);
                 $actual = $matches ? $order->total : $this->receivedAmount($query);
                 // Giao dịch lỗi hoặc số tiền không đọc được: không có tiền để ghi nhận.
