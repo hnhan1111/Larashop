@@ -42,3 +42,23 @@ Các mục dưới đây là hồi cứu từ docs/evidence/03-test-report.md v�
 | 3 | Nhóm trình diễn và đối chiếu minh chứng | P2 | Build sạch, kiểm thử hồi quy và lưu ma trận lỗi, test, commit, retest đã ẩn dữ liệu. Ghi BLOCKED nếu thiếu môi trường thật. |
 
 Dừng tại giai đoạn 1. Khi được giao giai đoạn 2, đối chiếu tài liệu provider, xác nhận kênh nhận hoặc dùng SIMULATION. Lệnh hồi quy đầu tiên trong môi trường thử tách biệt là php vendor/bin/phpunit --filter ReconciliationTest.
+
+## Giai đoạn 2 • 31/12/2026 • Thanh toán tự động
+
+Giữ VNPay và COD. Backup nguồn và cấu hình nằm ngoài repo. Không sửa cấu hình chạy, không triển khai hay chuyển tiền.
+
+| Commit | Thay đổi và kiểm chứng |
+|---|---|
+| 120f3fc | Vnpay.php và ShopTest. IPN ký đúng nhưng trạng thái 01 từng trả 00 và đi vào nhánh hủy. Test đỏ rồi xanh sau khi giới hạn trạng thái kết thúc 00/02. Nhóm VNPay đạt 4 test, 44 assertions. Return chỉ đọc. |
+| 6b75fcd | Checkout, BankWebhook, Reconciliation, BankController, routes, cấu hình và Blade quản trị. Migration tạo bank_events để chống trùng và giữ sự kiện chưa khớp. Chỉ payments tính tiền. Khóa theo kênh, môi trường và ID, kiểm tra thêm tham chiếu sao kê. |
+| 07ea21a | Order, AdminController, order.blade.php, BankWebhookTest và PaidCancellationTest. Hiển thị số còn thiếu, sao chép mã, VietQR theo cấu hình. Hủy đơn đã thu trước khi giao trả kho một lần, chờ hoàn ngoài hệ thống và nhập số tiền, mã chứng từ, ghi chú. |
+| d461956 | Vnpay.php và tests/Integration/payment-race.php. Tái hiện lỗi SQLite database is locked khi hai IPN đến cùng lúc. Lấy khóa ghi trước khi đọc trên SQLite. Giữ FOR UPDATE trên MariaDB. |
+
+**LOCAL / SIMULATION** · PHP 8.2.12, PHPUnit 11.5.58, APP_ENV=testing, SQLite :memory:. Chạy php vendor/bin/phpunit --do-not-cache-result đạt 47/47, 571 assertions, 0 lỗi và 0 bỏ qua. UNIT 1/1, FEATURE 46/46. So với baseline tăng 12 test, 159 assertions. Chạy php tests/Integration/payment-race.php vnpay rồi thay vnpay bằng bank trên SQLite tạm. Mỗi kênh đạt 6 lượt liên tiếp và 1 lượt sau định dạng mã. Hai tiến trình, một khoản thu, kho giảm một. Các lệnh này dùng lại cho hồi quy.
+
+**Cấu hình và giới hạn**
+
+- Đối chiếu [VNPay PAY](https://sandbox.vnpayment.vn/apis/docs/thanh-toan-pay/pay.html). Đăng ký GET /payments/vnpay/ipn và Return /payments/vnpay/return trên HTTPS với merchant. Docker local dùng sandbox.vnpaytest.vn, tài liệu dùng sandbox.vnpayment.vn. Cả hai trả HTTP 403 khi truy cập trống không ký. Chưa kết luận merchant lỗi. Xác nhận endpoint trong tài khoản trước khi thử sandbox.
+- SePay mặc định disabled, giữ đối soát sao kê thủ công. Chỉ trên DB thử riêng đã migrate, dùng SEPAY_MODE=simulation cùng SEPAY_GATEWAY, SEPAY_WEBHOOK_SECRET riêng tối thiểu 32 ký tự và SHOP_BANK_NAME, SHOP_BANK_ACCOUNT, SHOP_BANK_HOLDER giả. Docker dùng LS_SEPAY_* và LS_BANK_*. SIMULATION không tải QR thanh toán thật. Chạy php vendor/bin/phpunit --filter BankWebhookTest để thử bằng fixture ký trong bộ nhớ.
+- Khi được phép tích hợp thật, xác minh tài khoản thường đã liên kết, ngân hàng hỗ trợ và giá trị gateway. Cấu hình webhook JSON tiền vào POST /payments/sepay/webhook qua HTTPS, HMAC-SHA256 trên timestamp và body gốc, đồng hồ lệch tối đa 300 giây. Chỉ đặt SEPAY_ACCOUNT_VERIFIED=true và SEPAY_MODE=live sau xác minh. Không hỗ trợ tài khoản ảo. QR live gửi ngân hàng, tài khoản nhận, mã và số tiền cho qr.sepay.vn. Không đổi chế độ khi còn đơn chờ. Sai tài khoản bị khóa ghi có, thiếu mã vào Quản trị → Đơn hàng → Đối soát giao dịch ngân hàng. Không ghi thu tay song song khi bật webhook.
+- Tài liệu [xác thực](https://developer.sepay.vn/vi/sepay-webhooks/xac-thuc), [payload](https://developer.sepay.vn/en/sepay-webhooks/tich-hop-webhook), [VietQR](https://developer.sepay.vn/vi/tien-ich-khac/tao-qr-code). BLOCKED cho sandbox end-to-end, xác minh tài khoản SePay và khóa MariaDB thực. Chưa chạy production. Dừng sau giai đoạn 2.
