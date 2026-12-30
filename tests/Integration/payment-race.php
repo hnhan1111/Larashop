@@ -27,6 +27,14 @@ if (! $app->environment('testing') || $app->configurationIsCached()) {
 
 $worker = ($argv[1] ?? '') === 'worker';
 $method = ($argv[$worker ? 4 : 1] ?? '') === 'vnpay' ? 'vnpay' : 'bank';
+$maria = getenv('LARASHOP_RACE_MARIADB') === '1';
+if ($maria && (config('database.default') !== 'mysql'
+    || config('database.connections.mysql.host') !== '127.0.0.1'
+    || filled(config('database.connections.mysql.url'))
+    || filled(config('database.connections.mysql.unix_socket'))
+    || ! preg_match('/^larashop_race_[a-f0-9]+$/D', config('database.connections.mysql.database')))) {
+    throw new RuntimeException('Use a new local larashop_race_<hex> test schema.');
+}
 $nonce = $worker ? $argv[2] : bin2hex(random_bytes(12));
 if (! preg_match('/^[a-f0-9]{24}$/D', $nonce)) {
     throw new RuntimeException('Invalid test run.');
@@ -38,7 +46,7 @@ if (! $worker && (! mkdir($dir, 0700) || ! touch($db))) {
 }
 config([
     'database.default' => 'race',
-    'database.connections.race' => [
+    'database.connections.race' => $maria ? config('database.connections.mysql') : [
         'driver' => 'sqlite', 'database' => $db, 'foreign_key_constraints' => true,
         'busy_timeout' => 10000, 'transaction_mode' => 'DEFERRED',
     ],
@@ -90,6 +98,10 @@ if ($worker) {
 
 $workers = [];
 try {
+    if ($maria && (! str_contains(DB::selectOne('select version() as version')->version, 'MariaDB')
+        || DB::select('show tables'))) {
+        throw new RuntimeException('MariaDB race schema must be empty.');
+    }
     if (Artisan::call('migrate', ['--database' => 'race', '--seed' => true, '--force' => true]) !== 0) {
         throw new RuntimeException('Isolated migration failed.');
     }
@@ -124,7 +136,8 @@ try {
         || $sku->fresh()->stock != $sku->stock - 1) {
         throw new RuntimeException('Unexpected balance, event count or stock.');
     }
-    echo "PASS SQLite SIMULATION ($method): 2 workers, 1 payment, stock -1\n";
+    $engine = $maria ? 'MariaDB' : 'SQLite';
+    echo "PASS $engine SIMULATION ($method): 2 workers, 1 payment, stock -1\n";
 } finally {
     foreach ($workers as $process) {
         $process->stop();
