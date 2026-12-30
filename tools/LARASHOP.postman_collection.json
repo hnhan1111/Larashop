@@ -1,0 +1,156 @@
+{
+  "info": {
+    "name": "LARASHOP",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://127.0.0.1:8000"
+    },
+    {
+      "key": "signed_query",
+      "value": ""
+    },
+    {
+      "key": "csrf_token",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Dashboard hôm nay",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/admin/stats?period=today",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Chatbot",
+      "request": {
+        "method": "POST",
+        "url": "{{base_url}}/tro-ly",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-TOKEN",
+            "value": "{{csrf_token}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"message\": \"Có áo sơ mi nào đi làm không?\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "VNPay Return",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/payments/vnpay/return?{{signed_query}}",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "text/html"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "VNPay IPN chữ ký sai",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/payments/vnpay/ipn?vnp_SecureHash=invalid",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Từ chối chữ ký sai\", () => pm.expect(pm.response.json().RspCode).to.eql(\"97\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "VNPay IPN đã ký",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/payments/vnpay/ipn?{{signed_query}}",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Xác nhận hoặc đã xác nhận\", () => pm.expect([\"00\",\"02\"]).to.include(pm.response.json().RspCode));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

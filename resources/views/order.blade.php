@@ -1,0 +1,127 @@
+@extends('layout')
+@section('title',$order->code)
+@section('body')
+<a href="{{ route($admin?'admin.orders':'orders') }}">← Danh sách đơn hàng</a>
+<h1 class="mt-2 mb-4">Đơn {{ $order->code }}</h1>
+<div class="row g-4">
+<div class="col-lg-8"><div class="surface p-4"><h2 class="h5">Sản phẩm đã đặt</h2><div class="table-responsive"><table class="table mb-0"><thead><tr><th>Sản phẩm</th><th>SL</th><th>Đơn giá</th><th>Giảm</th></tr></thead><tbody>
+@foreach($order->items as $item)
+<tr><td>{{ $item->name }}<br><small class="text-secondary">Mã hàng: {{ $item->sku }} @foreach($item->options as $key=>$value) · {{ $key }} {{ $value }} @endforeach</small></td><td>{{ $item->quantity }}</td><td class="text-nowrap">{{ number_format($item->price,0,',','.') }} ₫</td><td class="text-nowrap">{{ number_format($item->discount,0,',','.') }} ₫</td></tr>
+@endforeach
+</tbody></table></div></div>
+<div class="surface p-4 mt-4"><h2 class="h5">Giao hàng</h2><p class="mb-1">{{ $order->name }} · {{ $order->phone }}</p><p class="mb-1">{{ $order->address }}</p><p class="mb-0 preserve-lines">{{ $order->note }}</p></div>
+<div class="surface p-4 mt-4">
+<h2 class="h5">Lịch sử thanh toán</h2>
+<div class="table-responsive"><table class="table mb-0">
+<thead><tr><th>Mã giao dịch</th><th>Loại</th><th>Số tiền</th>@if($admin)<th>Ghi chú</th>@endif<th>Thời điểm</th></tr></thead>
+<tbody>
+@forelse($order->payments as $payment)
+<tr>
+    <td>{{ $payment->payload['bank_reference'] ?? $payment->transaction_no ?? '—' }}</td>
+    <td>{{ \App\Services\Reconciliation::RESULTS[$payment->result] ?? $payment->result }}</td>
+    <td class="text-nowrap">{{ $payment->result==='refund'?'−':'' }}{{ number_format($payment->amount,0,',','.') }} ₫</td>
+    @if($admin)<td class="small">{{ $payment->note ?? '—' }}</td>@endif
+    <td>{{ $payment->created_at->format('d/m/Y H:i:s') }}</td>
+</tr>
+@empty<tr><td colspan="{{ $admin ? 5 : 4 }}">Chưa có giao dịch.</td></tr>
+@endforelse
+</tbody></table></div>
+</div>
+</div>
+<div class="col-lg-4"><section class="surface p-4">
+<h2 class="h5">Tóm tắt đơn hàng</h2>
+<p class="mb-2"><span class="status-pill status-{{ $order->status }}">{{ \App\Models\Order::STATES[$order->status] }}</span></p>
+<p>{{ $order->paymentMethodLabel() }} · <span class="status-pill status-{{ $order->payment_status }}">{{ \App\Models\Order::PAYMENT[$order->payment_status] }}</span></p>
+@if($order->voucher_code)<p class="small">Voucher <strong>{{ $order->voucher_code }}</strong></p>@endif
+@include('parts.totals',['quote'=>$order->only(['subtotal','discount','shipping','total'])])
+@php($vnd=fn($n)=>number_format(abs($n),0,',','.').' ₫')
+@php($rec=app(\App\Services\Reconciliation::class))
+@php($vnpayReviews=$order->method==='vnpay' ? $order->unreviewedVnpayPayments()->get(['id','transaction_no','amount']) : collect())
+@if($vnpayReviews->isNotEmpty())
+<p class="alert alert-warning small">Số tiền VNPay báo về khác tổng đơn. Cửa hàng cần đối soát trước khi giao hàng.</p>
+@endif
+@if($order->paid_amount>0)<p class="small mb-2">Đã nhận: <strong>{{ $vnd($order->paid_amount) }}</strong></p>@endif
+@if($order->payment_status==='partial')
+<div class="alert alert-warning small">Thanh toán thiếu <strong>{{ $vnd($rec->shortfall($order)) }}</strong>.
+@if($admin)Thu thêm, miễn phần thiếu nhỏ hoặc hủy đơn và hoàn tiền.
+@elseif($order->bank_transfer) Bạn có thể chuyển khoản bổ sung với cùng nội dung chuyển khoản bên dưới.
+@else Vui lòng liên hệ cửa hàng để thanh toán phần còn thiếu hoặc hủy đơn và nhận hoàn tiền.
+@endif
+</div>
+@endif
+@if($order->payment_status==='overpaid')<div class="alert alert-info small">Đã nhận thừa <strong>{{ $vnd($rec->refundable($order)) }}</strong>. @if($admin)Cần hoàn lại cho khách.@else Cửa hàng sẽ hoàn lại phần thừa cho bạn.@endif</div>@endif
+@if($order->payment_status==='review'&&!$admin)<div class="alert alert-info small">Đơn đã hủy hoặc hết hạn nhưng cửa hàng đã nhận <strong>{{ $vnd($order->paid_amount) }}</strong>. Số tiền này sẽ được hoàn lại cho bạn.</div>@endif
+@if($canSwitchToBank ?? false)
+<form method="post" action="{{ route('orders.bank', $order) }}" class="border rounded p-3 mb-3">
+    @csrf
+    <p class="small mb-2">Nếu QR VNPay lỗi, bạn có thể dùng tài khoản ngân hàng của cửa hàng để thanh toán đơn này. Nếu tài khoản đã bị trừ tiền, hãy chờ xác nhận trước khi thanh toán lần nữa.</p>
+    <button class="btn btn-outline-primary btn-sm">Chuyển sang chuyển khoản ngân hàng</button>
+</form>
+@endif
+@if($order->bank_transfer && ($admin || $order->payment_status === 'partial' || ($order->awaitingPayment() && $order->expires_at?->isFuture())))
+<section class="border rounded p-3 mb-3">
+    <h3 class="h6">Thông tin chuyển khoản</h3>
+    <dl class="small mb-2">
+        <dt>Ngân hàng</dt><dd>{{ $order->bank_transfer['bank'] }}</dd>
+        <dt>Chủ tài khoản</dt><dd>{{ $order->bank_transfer['holder'] }}</dd>
+        <dt>Số tài khoản</dt><dd><strong>{{ $order->bank_transfer['account'] }}</strong></dd>
+        <dt>Nội dung chuyển khoản</dt><dd><strong>{{ $order->code }}</strong></dd>
+        @if(!$admin)
+        <dt>Số tiền cần chuyển</dt><dd><strong>{{ $vnd($rec->shortfall($order)) }}</strong></dd>
+        @if($order->awaitingPayment())
+        <dt>Giữ hàng đến</dt><dd>{{ $order->expires_at->format('H:i d/m/Y') }}</dd>
+        @endif
+        @endif
+    </dl>
+    @unless($admin)<p class="small mb-0">Cửa hàng xác nhận thanh toán sau khi đối chiếu sao kê ngân hàng.</p>@endunless
+</section>
+@endif
+@if(!$admin && $order->bank_transfer && $order->awaitingPayment() && $order->expires_at?->lte(now()))
+<div class="alert alert-warning small">Đã hết thời gian giữ hàng. Nếu đã chuyển khoản, vui lòng liên hệ cửa hàng và cung cấp mã giao dịch.</div>
+@endif
+@if($admin && ($vnpayReviews->isNotEmpty() || $order->bank_transfer || in_array($order->payment_status,['partial','overpaid','review'],true) || ($order->method==='cod' && $order->awaitingPayment())))
+@php($canReceive=!$order->bank_transfer&&!$order->released_at&&($order->payment_status==='partial'||($order->method==='cod'&&$order->awaitingPayment())))
+@php($refundable=$rec->refundable($order))
+@php($short=$rec->shortfall($order))
+<form method="post" action="{{ route('admin.reconcile',$order) }}" class="border rounded p-3 mb-3">@csrf
+<h3 class="h6">Đối soát thanh toán</h3>
+<label for="rec-action" class="form-label small">Hành động</label>
+<select required id="rec-action" class="form-select form-select-sm" name="action"><option value="">Chọn</option>
+@if($vnpayReviews->isNotEmpty())<option value="review_vnpay" @selected(old('action')==='review_vnpay')>Xác nhận đã đối chiếu giao dịch VNPay</option>@endif
+@if($order->bank_transfer)<option value="bank_receive" @selected(old('action')==='bank_receive')>Ghi nhận khoản tiền trên sao kê</option>@endif
+@if($canReceive)<option value="receive">Ghi nhận thu tiền (thực nhận)</option>@endif
+@if($order->payment_status==='partial'&&$short>0)<option value="waive">Miễn phần thiếu {{ $vnd($short) }} (tối đa {{ $vnd(config('shop.max_waive')) }})</option>@endif
+@if($refundable>0)<option value="refund">Đã hoàn {{ $vnd($refundable) }} cho khách</option>@endif
+</select>
+@if($vnpayReviews->isNotEmpty())
+<label for="rec-payment" class="form-label small mt-2">Giao dịch VNPay cần xác nhận</label>
+<select id="rec-payment" class="form-select form-select-sm" name="payment_id">
+    <option value="">Chọn giao dịch</option>
+    @foreach($vnpayReviews as $payment)
+    <option value="{{ $payment->id }}" @selected((string)old('payment_id')===(string)$payment->id)>{{ $payment->transaction_no }} · {{ $vnd($payment->amount) }}</option>
+    @endforeach
+</select>
+@endif
+<label for="rec-amount" class="form-label small mt-2">Số tiền thực nhận (₫, chỉ khi ghi nhận thu tiền)</label>
+<input id="rec-amount" class="form-control form-control-sm" type="number" name="amount" min="1" step="1" value="{{ old('amount',$short?:'') }}">
+@if($order->bank_transfer)
+<label for="rec-reference" class="form-label small mt-2">Mã giao dịch trên sao kê (khi ghi nhận chuyển khoản)</label>
+<input id="rec-reference" class="form-control form-control-sm" name="reference" maxlength="100" value="{{ old('reference') }}">
+@endif
+<label for="rec-note" class="form-label small mt-2">Ghi chú</label>
+<input id="rec-note" class="form-control form-control-sm" name="note" maxlength="500" value="{{ old('note') }}">
+<button class="btn btn-outline-primary btn-sm mt-3">Lưu đối soát</button></form>
+@endif
+@if($admin)
+<form method="post" action="{{ route('admin.order',$order) }}">@csrf<label for="order-action" class="form-label">Thao tác</label>
+<select required id="order-action" class="form-select" name="action"><option value="">Chọn thao tác</option>
+@foreach($order->nextStatuses() as $key)
+@if($key === 'cancelled' ? !$order->settled() : $order->canAdvancePaymentTo($key))
+<option value="{{ $key }}">{{ \App\Models\Order::STATES[$key] }}</option>@endif
+@endforeach
+@if($order->method==='cod'&&$order->payment_status==='pending'&&$order->status!=='cancelled')<option value="cod_paid">Xác nhận đã thu COD</option>@endif
+</select><button class="btn btn-primary mt-3">Cập nhật</button></form>
+@endif
+</section></div>
+</div>
+@endsection

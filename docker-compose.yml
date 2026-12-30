@@ -1,0 +1,113 @@
+# Tạo .env.docker từ docker.env.example, nhập mật khẩu MariaDB rồi chạy Docker Compose.
+# Các biến LS_* tách riêng khỏi .env của Laravel để Compose không đọc nhầm file đó.
+name: larashop
+
+x-logging: &larashop-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  db:
+    image: mariadb:10.11
+    restart: unless-stopped
+    logging: *larashop-logging
+    environment:
+      MARIADB_DATABASE: larashop
+      MARIADB_USER: larashop
+      MARIADB_PASSWORD: ${LS_DB_PASSWORD:?Set LS_DB_PASSWORD in .env.docker}
+      MARIADB_ROOT_PASSWORD: ${LS_DB_ROOT_PASSWORD:?Set LS_DB_ROOT_PASSWORD in .env.docker}
+      MARIADB_AUTO_UPGRADE: "1"
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  app:
+    build: .
+    image: larashop:latest
+    restart: unless-stopped
+    logging: *larashop-logging
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${LS_HTTP_BIND:-0.0.0.0}:${LS_HTTP_PORT:-8080}:80"
+    environment: &app-env
+      APP_NAME: LARASHOP
+      APP_ENV: ${LS_APP_ENV:-local}          # "local" mới được seed dữ liệu mẫu; production dùng "production"
+      APP_DEBUG: ${LS_APP_DEBUG:-false}
+      APP_KEY: ${LS_APP_KEY:-}               # để trống: tự sinh và lưu trong volume storage
+      APP_URL: ${LS_APP_URL:-http://localhost:8080}
+      APP_LOCALE: vi
+      LOG_CHANNEL: stderr
+      DB_CONNECTION: mysql
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_DATABASE: larashop
+      DB_USERNAME: larashop
+      DB_PASSWORD: ${LS_DB_PASSWORD:?Set LS_DB_PASSWORD in .env.docker}
+      SESSION_DRIVER: database
+      CACHE_STORE: database
+      QUEUE_CONNECTION: database
+      SESSION_SECURE_COOKIE: ${LS_SESSION_SECURE_COOKIE:-false}
+      TRUSTED_PROXIES: ${LS_TRUSTED_PROXIES:-127.0.0.1,::1}
+      MAIL_MAILER: ${LS_MAIL_MAILER:-log}
+      MAIL_HOST: ${LS_MAIL_HOST:-}
+      MAIL_PORT: ${LS_MAIL_PORT:-587}
+      MAIL_USERNAME: ${LS_MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${LS_MAIL_PASSWORD:-}
+      MAIL_FROM_ADDRESS: ${LS_MAIL_FROM:-shop@larashop.test}
+      SHOP_SHIPPING: ${LS_SHOP_SHIPPING:-30000}
+      SHOP_FREE_SHIPPING: ${LS_SHOP_FREE_SHIPPING:-500000}
+      SHOP_MAX_WAIVE: ${LS_SHOP_MAX_WAIVE:-50000}
+      VNPAY_TMN_CODE: ${LS_VNPAY_TMN_CODE:-}
+      VNPAY_HASH_SECRET: ${LS_VNPAY_HASH_SECRET:-}
+      VNPAY_URL: ${LS_VNPAY_URL:-https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
+      VNPAY_RETURN_URL: ${LS_VNPAY_RETURN_URL:-}
+      SHOP_BANK_NAME: ${LS_BANK_NAME:-}
+      SHOP_BANK_ACCOUNT: ${LS_BANK_ACCOUNT:-}
+      SHOP_BANK_HOLDER: ${LS_BANK_HOLDER:-}
+      GEMINI_API_KEY: ${LS_GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${LS_GEMINI_MODEL:-gemini-3.5-flash-lite}
+      GEMINI_THINKING_LEVEL: ${LS_GEMINI_THINKING_LEVEL:-minimal}   # gemini-3.8-flash: đặt "low"
+      RUN_MIGRATIONS: "true"
+      RUN_SEED: ${LS_RUN_SEED:-true}         # tạo tài khoản + dữ liệu mẫu (chỉ có tác dụng khi APP_ENV=local)
+    volumes:
+      - storage_data:/var/www/html/storage
+      - media_data:/var/www/html/public/content-media
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1/up"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  # Chạy tác vụ giải phóng tồn kho/voucher của đơn chờ thanh toán hết hạn mỗi phút.
+  scheduler:
+    image: larashop:latest
+    restart: unless-stopped
+    logging: *larashop-logging
+    depends_on:
+      app:
+        condition: service_healthy
+    command: ["php", "artisan", "schedule:work"]
+    environment:
+      <<: *app-env
+      RUN_MIGRATIONS: "false"
+      RUN_SEED: "false"
+    volumes:
+      - storage_data:/var/www/html/storage
+    healthcheck:
+      disable: true
+
+volumes:
+  db_data:
+  storage_data:
+  media_data:
