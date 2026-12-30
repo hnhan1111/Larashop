@@ -1,0 +1,103 @@
+.tx-page {
+    --tx-ink: #20241f;
+    --tx-green: #194d3b;
+    --tx-muted: #626961;
+    --tx-line: #dedfd9;
+    color: var(--tx-ink);
+    font-variant-numeric: tabular-nums;
+    container-type: inline-size;
+    min-width: 0;
+}
+.tx-page :is(.btn,.form-control,.form-select), .tx-event :is(.btn,.form-control) {
+    min-height: 44px;
+    border-radius: 6px;
+}
+.tx-heading, .tx-actions, .tx-tabs {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+    flex-wrap: wrap;
+}
+.tx-heading {justify-content: space-between; gap: 1rem}
+.tx-heading p, .tx-page small, .tx-panel h2 span {color: var(--tx-muted)}
+.tx-heading h1 {margin-bottom: .35rem}
+.tx-heading .btn, .tx-actions .btn {display: inline-flex; align-items: center; justify-content: center}
+.tx-page .btn-primary, .tx-event .btn-primary {background: var(--tx-green,#194d3b); border-color: #194d3b; color: white}
+.tx-page .btn-primary:hover, .tx-event .btn-primary:hover {background: #0b3627}
+.tx-page .btn-outline-primary {color: var(--tx-green); border-color: var(--tx-green)}
+.tx-page .btn-outline-primary:hover {background: #e5eee9}
+.tx-count {display: inline-block; min-width: 1.5rem; margin-left: .625rem; background: #ffffff28; border-radius: 20px}
+.tx-tabs {margin: 1.5rem 0 1.1rem; border-bottom: 1px solid var(--tx-line); gap: 0 1.25rem}
+.tx-tabs a {
+    color: var(--tx-muted);
+    font-size: .925rem;
+    font-weight: 600;
+    padding-block: .75rem;
+    border-bottom: 3px solid transparent;
+}
+.tx-tabs a[aria-current], .tx-tabs a:hover {color: var(--tx-green); border-color: var(--tx-green)}
+.tx-form {display: grid; grid-template-columns: 1.4fr 1fr 9.5rem 9.5rem auto; gap: .75rem; align-items: end}
+.tx-form label {font-size: .83rem; font-weight: 600; min-width: 0}
+.tx-form input, .tx-form select {margin-top: .4rem; background-color: white; border-color: #c3c9c1; font-size: .95rem; min-width: 0; max-width: 100%}
+.tx-actions {flex-wrap: nowrap}
+.tx-summary, .tx-panel {background: white; border: 1px solid var(--tx-line); border-radius: 9px; margin-block: 1.25rem}
+.tx-summary {display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); overflow: hidden}
+.tx-summary > div {padding: 1.1rem 1.35rem}
+.tx-summary > div+div {border-left: 1px solid var(--tx-line)}
+.tx-summary dt {font-size: .9rem; font-weight: 500; color: var(--tx-muted)}
+.tx-summary dd {font-size: clamp(1.15rem,2.3cqw,1.6rem); font-weight: 650; margin: .125rem 0 0; overflow-wrap: anywhere}
+.tx-summary > div:last-child {background: #e7f1ea; color: var(--tx-green)}
+.tx-panel h2 {padding: 1.15rem; margin: 0; font-size: 1.05rem; letter-spacing: -.01em}
+.tx-panel h2 span {font-size: .875rem; font-weight: 400}
+.tx-table {width: 100%; font-size: .9rem; table-layout: fixed}
+.tx-table :is(th,td) {border-top: 1px solid var(--tx-line); padding: 1rem; overflow-wrap: anywhere; vertical-align: top}
+.tx-table th {background-color: #faf9f6; color: #51584f; font-weight: 600; font-size: .84rem}
+.tx-table th:first-child {width: 23%}
+.tx-table th:nth-child(3) {width: 22%}
+.tx-table th:nth-child(4) {width: 18%}
+.tx-table :is(td,th):nth-child(4) {text-align: right}
+.tx-table tr:hover {background: #f9fbf9}
+.tx-table small {display: block; font-size: .81rem; margin-top: .2rem}
+.tx-table a, .tx-table summary, .tx-empty a {color: var(--tx-green); font-weight: 600; text-decoration: underline; text-underline-offset: .2em}
+.tx-table summary {padding-block: .3rem}
+.tx-order i {font-size: .72rem}
+.tx-pill {display: inline-block; font-size: .8rem; font-weight: 600; border-radius: 5px; padding: .25rem .55rem}
+.tx-success {background: #e7f1ea; color: #194d3b}
+.tx-warning {background: #fff1da; color: #80500d}
+.tx-neutral {background: #eceeef; color: #3e4950}
+.tx-error {background: #fcebe9; color: #932c28}
+.tx-empty {border-top: 1px solid var(--tx-line); padding: 2.75rem 1rem; text-align: center}
+.tx-event {overflow-wrap: anywhere}
+.tx-page .pagination {flex-wrap: wrap}
+@container (max-width: 960px) {
+    .tx-form {grid-template-columns: 1fr 1fr}
+    .tx-actions {grid-column: 1 / -1}
+    .tx-actions .btn {flex: 1}
+    .tx-table, .tx-table tbody, .tx-table tr {display: block}
+    .tx-table thead {position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)}
+    .tx-table tr {border-top: 1px solid var(--tx-line); padding: .55rem 1rem .8rem}
+    .tx-table td {display: block; position: relative; border: 0; text-align: right; padding: .3rem 0 .3rem 37%}
+    .tx-table td::before {content: attr(data-label); position: absolute; left: 0; top: .35rem; width: 35%; text-align: left; color: var(--tx-muted); font-size: .82rem}
+    .tx-table td:first-child {padding-left: 0; text-align: left}
+    .tx-table td:first-child::before {display: none}
+    .tx-order {display: inline-flex; align-items: center; gap: .45rem; min-height: 44px; font-size: 1rem}
+    .tx-table summary {padding-block: .75rem}
+}
+@container (max-width: 570px) {
+    .tx-summary {grid-template-columns: 1fr}
+    .tx-summary > div {display: flex; align-items: center; justify-content: space-between; padding: .65rem 1rem; gap: .5rem}
+    .tx-summary > div+div {border-left: 0; border-top: 1px solid var(--tx-line)}
+    .tx-summary dt {white-space: nowrap}
+    .tx-summary dd {text-align: right}
+    .tx-tabs {display: grid; grid-template-columns: 1fr 1fr; gap: 0 .5rem}
+    .tx-tabs a {font-size: .86rem}
+    .tx-form label:nth-of-type(-n+2) {grid-column: 1/-1}
+    .tx-form input, .tx-form select {font-size: 1rem}
+    .tx-form input[type=date] {padding: .375rem; font-size: .9rem}
+}
+@container (max-width: 340px) {
+    .tx-form label {grid-column: 1/-1}
+    .tx-tabs a {font-size: .8rem}
+    .tx-table td {padding-left: 42%; min-height: 2.9rem}
+    .tx-table td::before {width: 40%}
+}
