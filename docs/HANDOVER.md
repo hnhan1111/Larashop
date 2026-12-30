@@ -1,5 +1,24 @@
 # XÂY DỰNG WEBSITE BÁN HÀNG TRỰC TUYẾN TÍCH HỢP THANH TOÁN TỰ ĐỘNG
 
+## Giai đoạn 4 • 31/12/2026 • PASS local, BLOCKED triển khai VPS
+
+**Bản ứng viên 47cb756**. Chưa deploy, chưa xác minh SHA trên VPS. Không thay đổi IoT, Caddy, SSH, firewall, dữ liệu hay APP_KEY của máy chủ. Không có giao dịch thật. Giữ phạm vi VNPay, COD, chuyển khoản và VietQR/SePay tùy chọn. Chưa làm Word.
+
+| Phạm vi | Kết quả có bằng chứng |
+|---|---|
+| 197251e · composer.lock | Composer ban đầu báo 48 cảnh báo trên 13 gói. Nâng 15 gói, Laravel 12.74.0 lên 12.78.0. Composer audit --locked, kiểm tra nền tảng và npm audit đều đạt, không còn cảnh báo phụ thuộc trong lần kiểm tra. |
+| UNIT / FEATURE | PHP 8.2.12, PHPUnit 11.5.58. SQLite và MariaDB đều đạt 52/52, 630 assertions mỗi môi trường, gồm 1 Unit và 51 Feature. npm ci, npm run build đạt. |
+| LOCAL / SIMULATION | MariaDB 10.4.32 riêng trên Windows, không mở TCP. Dùng provider tạm để kết nối named pipe trong bản sao kiểm thử. Tám migration và seed thành công. Hai khách tranh sản phẩm cuối, một nhận, một bị từ chối, kho về 0. Chưa kiểm tra image MariaDB 10.11 trong Docker. |
+| 37fc910 · tests/Integration/payment-race.php | Hai tiến trình đồng thời trên từng kênh VNPay và SePay, SQLite và MariaDB đều ghi một khoản thu, kho giảm một. Bật LARASHOP_RACE_MARIADB=1 chỉ trên schema trống riêng mới cho từng lần chạy. |
+| 47cb756 · Docker, scripts, docs/DEPLOY.md | Kiểm tra cú pháp shell, 3 tình huống dừng khi cấu hình production sai, 1 cấu hình Compose mô phỏng hợp lệ và 11 trường hợp bị chặn. Chưa chạy Docker thật. |
+| Bản demo cục bộ | Một kịch bản bổ sung ngoài suite đạt 26 assertions trên SQLite. Chrome hiển thị HTML từ phản hồi Laravel sau khi loại script và che trường nhạy cảm. 8 ảnh LOCAL, không phải giao dịch qua cổng thật. Lệnh khởi chạy phiên demo HTTP mới bị công cụ chặn. |
+| INTERNET · bản cũ | HTTPS TLS 1.3. Trang chủ, /up, danh mục, giỏ, đăng nhập trả 200. Khách chưa đăng nhập được chuyển đến trang đăng nhập khi vào checkout và admin. Giao diện cũ. 4 ảnh đã che thông tin. Trang IoT HEAD 302 → 200 ở hai lần kiểm tra. Chưa kiểm kê container từ máy chủ. |
+| VPS / SANDBOX / PRODUCTION | SSH từ chối khóa đã lưu. Chưa thể sao lưu, kiểm tra quyền và cấu hình thực, triển khai, xác nhận merchant, chạy đơn sandbox từ Internet hay kiểm tra sau deploy. Không dùng mật khẩu từ ảnh. URL thật và đường dẫn callback nằm trong URL-DEMO.local.txt ngoài Git vì domain chứa IP. |
+
+**Minh chứng** nằm ở .larashop-local/stage4-20261231 phía ngoài repo. Chạy lại kiểm thử local bằng php vendor/bin/phpunit --do-not-cache-result với DB thử tách biệt, python tests/Integration/release-guard.py và php tests/Integration/payment-race.php vnpay hoặc bank. Xem [triển khai và rollback](DEPLOY.md).
+
+**Tiếp tục** sau khi chủ máy xác nhận khóa SSH. Kiểm tra chỉ đọc docker compose ls, docker ps, mạng, volume, cổng, tài nguyên, cấu hình và tình trạng IoT. Chỉ triển khai Larashop sau khi xác minh sao lưu và phục hồi thử. Nếu xung đột hoặc cần chỉnh dịch vụ chung, dừng xin xác nhận. Chưa nghiệm thu bản public, chưa khóa bản cuối và chưa push GitHub.
+
 ## Giai đoạn 3 • 31/12/2026 • Cửa hàng và quản lý giao dịch
 
 **Phạm vi hiện tại** · Giữ VNPay, COD, chuyển khoản và tùy chọn VietQR/SePay. Giữ nguyên Laravel, Blade, Bootstrap, Vite, MariaDB và Docker. Chỉ thử trên DB riêng, không triển khai VPS hay chuyển tiền thật.
