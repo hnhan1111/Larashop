@@ -93,6 +93,9 @@ class Reconciliation
 
     public function receiveBank(Order $order, int $amount, string $reference, ?string $note, User $admin): void
     {
+        if (config('shop.sepay.mode') !== 'disabled') {
+            $this->fail('Hãy đối soát trong danh sách giao dịch ngân hàng để tránh ghi nhận hai lần.');
+        }
         if (! $order->bank_transfer) {
             $this->fail('Đơn chưa chọn thanh toán qua tài khoản ngân hàng.');
         }

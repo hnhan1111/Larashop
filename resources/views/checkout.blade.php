@@ -13,7 +13,7 @@
 <div class="form-check"><input class="form-check-input" id="pay-cod" type="radio" name="method" value="cod" @checked(old('method','cod')==='cod')><label class="form-check-label" for="pay-cod">Thanh toán khi nhận hàng (COD)</label></div>
 <div class="form-check"><input class="form-check-input" id="pay-vnp" type="radio" name="method" value="vnpay" @disabled(!$vnpay) @checked($vnpay&&old('method')==='vnpay')><label class="form-check-label" for="pay-vnp">VNPay @unless($vnpay) (chưa cấu hình) @endunless</label></div>
 @if($bank)
-<div class="form-check"><input class="form-check-input" id="pay-bank" type="radio" name="method" value="bank" @checked(old('method')==='bank')><label class="form-check-label" for="pay-bank">Chuyển khoản ngân hàng sau khi đặt hàng</label></div>
+<div class="form-check"><input class="form-check-input" id="pay-bank" type="radio" name="method" value="bank" @checked(old('method')==='bank')><label class="form-check-label" for="pay-bank">Chuyển khoản ngân hàng sau khi đặt hàng @if(config('shop.sepay.mode')==='simulation') (SIMULATION · Không chuyển tiền thật) @endif</label></div>
 @endif
 </fieldset></section></div>
 <div class="col-lg-4"><section class="surface p-4"><h2 class="h5 mb-3">Tóm tắt đơn hàng</h2>

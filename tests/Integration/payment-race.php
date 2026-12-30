@@ -3,9 +3,11 @@
 use App\Models\Order;
 use App\Models\Sku;
 use App\Models\User;
+use App\Services\BankWebhook;
 use App\Services\Checkout;
 use App\Services\Vnpay;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\Process\Process;
@@ -24,9 +26,7 @@ if (! $app->environment('testing') || $app->configurationIsCached()) {
 }
 
 $worker = ($argv[1] ?? '') === 'worker';
-if (! $worker && ($argv[1] ?? 'vnpay') !== 'vnpay') {
-    throw new InvalidArgumentException('Usage: php tests/Integration/payment-race.php vnpay');
-}
+$method = ($argv[$worker ? 4 : 1] ?? '') === 'vnpay' ? 'vnpay' : 'bank';
 $nonce = $worker ? $argv[2] : bin2hex(random_bytes(12));
 if (! preg_match('/^[a-f0-9]{24}$/D', $nonce)) {
     throw new RuntimeException('Invalid test run.');
@@ -45,6 +45,8 @@ config([
     'cache.default' => 'array',
     'app.key' => hash('sha256', $nonce),
     'shop.vnpay' => ['terminal' => 'DEMO', 'secret' => hash('sha256', 'test-vnp'.$nonce)],
+    'shop.bank_transfer' => ['bank' => 'DemoBank', 'account' => '000123', 'holder' => 'SIMULATION'],
+    'shop.sepay' => ['mode' => 'simulation', 'secret' => hash('sha256', 'test'.$nonce), 'gateway' => 'DemoBank'],
 ]);
 DB::setDefaultConnection('race');
 
@@ -61,15 +63,28 @@ function awaitBarrier(string $path): void
 
 if ($worker) {
     $order = Order::whereIntent('race')->sole();
+    $body = json_encode([
+        'id' => 100, 'gateway' => 'DemoBank', 'accountNumber' => '000123', 'transferType' => 'in',
+        'transferAmount' => $order->total, 'content' => $order->code,
+    ]);
+    $ts = time();
+    $request = Request::create('/payments/sepay/webhook', 'POST', [], [], [], [
+        'CONTENT_TYPE' => 'application/json', 'HTTP_X_SEPAY_TIMESTAMP' => (string) $ts,
+        'HTTP_X_SEPAY_SIGNATURE' => 'sha256='.hash_hmac('sha256', $ts.'.'.$body, config('shop.sepay.secret')),
+    ], $body);
     touch($dir.'/ready-'.(int) $argv[3]);
     awaitBarrier($dir.'/go');
-    $gateway = app(Vnpay::class);
-    $fields = [
-        'vnp_TmnCode' => 'DEMO', 'vnp_TxnRef' => $order->code, 'vnp_Amount' => (string) ($order->total * 100),
-        'vnp_ResponseCode' => '00', 'vnp_TransactionStatus' => '00', 'vnp_TransactionNo' => '123456',
-    ];
-    $result = $gateway->ipn($fields + ['vnp_SecureHash' => $gateway->sign($fields)], app(Checkout::class));
-    echo $result['RspCode'];
+    if ($method === 'vnpay') {
+        $gateway = app(Vnpay::class);
+        $fields = [
+            'vnp_TmnCode' => 'DEMO', 'vnp_TxnRef' => $order->code, 'vnp_Amount' => (string) ($order->total * 100),
+            'vnp_ResponseCode' => '00', 'vnp_TransactionStatus' => '00', 'vnp_TransactionNo' => '123456',
+        ];
+        $result = $gateway->ipn($fields + ['vnp_SecureHash' => $gateway->sign($fields)], app(Checkout::class));
+        echo $result['RspCode'];
+    } else {
+        app(BankWebhook::class)->handle($request);
+    }
     exit(0);
 }
 
@@ -82,10 +97,10 @@ try {
     $buyer = User::factory()->create(['cart' => ['items' => [$sku->id => 1]]]);
     $order = app(Checkout::class)->place($buyer, [
         'name' => 'Demo', 'phone' => '0900000000', 'address' => 'Test only',
-        'checkout_token' => 'race', 'method' => 'vnpay',
+        'checkout_token' => 'race', 'method' => $method,
     ]);
     foreach ([1, 2] as $id) {
-        $process = new Process([PHP_BINARY, __FILE__, 'worker', $nonce, $id]);
+        $process = new Process([PHP_BINARY, __FILE__, 'worker', $nonce, $id, $method]);
         $process->start();
         $workers[] = $process;
     }
@@ -97,17 +112,19 @@ try {
             throw new RuntimeException('Worker failed: '.$process->getErrorOutput());
         }
     }
-    $codes = array_map(fn ($p) => trim($p->getOutput()), $workers);
-    sort($codes);
-    if ($codes !== ['00', '02']) {
-        throw new RuntimeException('Expected one success and one duplicate.');
+    if ($method === 'vnpay') {
+        $codes = array_map(fn ($p) => trim($p->getOutput()), $workers);
+        sort($codes);
+        if ($codes !== ['00', '02']) {
+            throw new RuntimeException('Expected one success and one duplicate.');
+        }
     }
     if ($order->refresh()->payment_status !== 'paid' || $order->paid_amount != $order->total
-        || $order->payments()->count() !== 1
+        || $order->payments()->count() !== 1 || DB::table('bank_events')->count() !== (int) ($method === 'bank')
         || $sku->fresh()->stock != $sku->stock - 1) {
-        throw new RuntimeException('Unexpected balance, payment count or stock.');
+        throw new RuntimeException('Unexpected balance, event count or stock.');
     }
-    echo "PASS SQLite SIMULATION (vnpay): 2 workers, 1 payment, stock -1\n";
+    echo "PASS SQLite SIMULATION ($method): 2 workers, 1 payment, stock -1\n";
 } finally {
     foreach ($workers as $process) {
         $process->stop();
