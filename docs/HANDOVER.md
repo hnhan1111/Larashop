@@ -1,6 +1,30 @@
 # XÂY DỰNG WEBSITE BÁN HÀNG TRỰC TUYẾN TÍCH HỢP THANH TOÁN TỰ ĐỘNG
 
-## Giai đoạn 2 • Phạm vi chốt ngày 31/12/2026
+## Giai đoạn 3 • 31/12/2026 • Cửa hàng và quản lý giao dịch
+
+**Phạm vi hiện tại** · Giữ VNPay, COD, chuyển khoản và tùy chọn VietQR/SePay. Giữ nguyên Laravel, Blade, Bootstrap, Vite, MariaDB và Docker. Chỉ thử trên DB riêng, không triển khai VPS hay chuyển tiền thật.
+
+| Commit | Thay đổi |
+|---|---|
+| cdae79b | Khôi phục BankWebhook, BankController, migration bank_events, cấu hình và test, thay thế quyết định e477061. Chế độ disabled vẫn cho phép quản trị ghi theo sao kê nếu có tài khoản nhận. |
+| 54ec629 | ShopController, Order, routes/web.php, ReconciliationTest. Endpoint kiểm tra phiên bản đơn có phân quyền, không ghi tiền hay trả thông tin tài khoản. Route admin.transactions được khai báo ở đây, controller ở 05558b5. |
+| 05558b5 | TransactionController, admin/transactions, bank, orders, transactions.css và TransactionHistoryTest. Lọc mã, chứng từ, ngày, loại, trạng thái duyệt và lịch sử hoàn. Sửa lỗi trộn cú pháp PHP trong Blade gây HTTP 500, kiểm tra lại 3 test đạt 30 assertions. |
+| a9bbc02 | Blade cửa hàng, shop.css, storefront.css, app.js và tracking.js. Header, banner, lọc, chọn biến thể, giỏ, checkout, sao chép mã, VietQR có dự phòng, thời gian giữ, tiến độ và lịch sử tiền. Kiểm tra trạng thái mỗi 15 giây khi trang đang hiển thị và cho phép kiểm tra ngay. |
+
+### Kết quả và minh chứng hiện hành
+
+- LOCAL · npm ci và npm run build thành công. PHP 8.2.12, PHPUnit 11.5.58, APP_ENV=testing, SQLite :memory:. php vendor/bin/phpunit --do-not-cache-result đạt 52/52 test, 630 assertions, 0 lỗi, 0 bỏ qua. UNIT 1, FEATURE 51.
+- SIMULATION · php tests/Integration/payment-race.php vnpay và php tests/Integration/payment-race.php bank đều đạt trên SQLite tạm. Mỗi kênh hai tiến trình, một khoản thu và kho giảm một.
+- Chrome desktop 1440×1000 và mobile giả lập 390×844, SQLite và dữ liệu demo. Thử mở menu, lọc Oxford, chọn biến thể, thêm giỏ, đặt đơn, sao chép nội dung, nhận thiếu 50.000 đồng rồi bổ sung đủ qua hai webhook ký mô phỏng. Kiểm tra thủ công thấy partial, lần kiểm tra tự động tiếp theo hiện paid. Kiểm tra lịch sử hoàn và hàng đợi admin. 19 ảnh toàn trang nằm ngoài Git tại .larashop-local/stage3-20261231/evidence.
+- Chưa kiểm chứng merchant VNPay sandbox, ảnh QR ngân hàng thật, tài khoản liên kết SePay, khóa MariaDB hoặc production. Cấu hình nhận tiền thật chưa bật. Không có ảnh QR giao dịch thật trong minh chứng. Chưa push GitHub vì chưa đăng nhập.
+
+### Cấu hình và bước tiếp theo
+
+SePay mặc định disabled. Chạy php vendor/bin/phpunit --filter BankWebhookTest để thử fixture. Với DB dev riêng đã migrate, dùng SEPAY_MODE=simulation, SEPAY_GATEWAY, SEPAY_WEBHOOK_SECRET riêng tối thiểu 32 ký tự, SHOP_BANK_NAME, SHOP_BANK_HOLDER và SHOP_BANK_ACCOUNT giả. Docker dùng LS_SEPAY_* và LS_BANK_*. Mô phỏng không tạo QR có thể thanh toán. Khi được phép chạy thật, xác minh ngân hàng và tài khoản thường đã liên kết, cấu hình POST /payments/sepay/webhook qua HTTPS theo [HMAC](https://developer.sepay.vn/vi/sepay-webhooks/xac-thuc) trước khi đặt SEPAY_ACCOUNT_VERIFIED=true và SEPAY_MODE=live. [QR](https://developer.sepay.vn/vi/tien-ich-khac/tao-qr-code) lúc đó dùng số còn thiếu và mã đơn. Không chuyển chế độ khi còn đơn chờ.
+
+Dừng sau giai đoạn 3. Khi được giao giai đoạn 4, kiểm tra cấu hình DB thử tách biệt trước khi chạy php artisan migrate:status. Đối chiếu endpoint VNPay Docker với merchant trước khi thử sandbox.
+
+## Giai đoạn 2 • Lịch sử trước khi khôi phục SePay
 
 **VNPay là kênh tự động duy nhất.** COD giữ nguyên. Với chuyển khoản trực tiếp, khách sao chép mã đơn rồi chờ admin đối chiếu sao kê. Chỉ hiển thị khi đã cấu hình ngân hàng, tài khoản và chủ tài khoản. Ba trường này đang trống trong bản cấu hình local đã kiểm tra.
 
@@ -11,18 +35,18 @@
 | d461956 | Vnpay.php và payment-race.php. Đã sửa lỗi SQLite database is locked khi hai IPN đồng thời. MariaDB vẫn dùng FOR UPDATE. |
 | e477061 | Gỡ VietQR và SePay từng thử ở 6b75fcd và 07ea21a, gồm webhook, cấu hình, migration thử và giao diện liên quan. Không chạy rollback DB. ReconciliationTest xác nhận IPN ký đúng không thể ghi có đơn chuyển khoản trực tiếp. |
 
-### Kết quả hiện hành
+### Kết quả cũ tại e477061
 
 - LOCAL / SIMULATION, PHP 8.2.12, PHPUnit 11.5.58, APP_ENV=testing, SQLite :memory:. Lệnh php vendor/bin/phpunit --do-not-cache-result đạt **39/39 test, 488 assertions**, 0 lỗi và 0 bỏ qua. UNIT 1, FEATURE 38. Bản thử 47 test đã bỏ 9 test của kênh đã gỡ và thêm 1 test phân biệt hai phương thức.
 - php tests/Integration/payment-race.php vnpay trên SQLite tạm đạt. Hai tiến trình trả 00 và 02, chỉ một khoản thu, kho giảm một. php artisan route:list --path=payments chỉ còn IPN và Return VNPay.
 - Chưa xác minh giao dịch sandbox, khóa MariaDB hoặc production. Docker local trỏ sandbox.vnpaytest.vn, khác địa chỉ trong [tài liệu VNPay](https://sandbox.vnpayment.vn/apis/docs/thanh-toan-pay/pay.html). Giữ cấu hình cũ, cần đối chiếu merchant trước khi thử. Không triển khai VPS.
-- Khi kiểm thử lại trong môi trường riêng, chạy php vendor/bin/phpunit --filter ReconciliationTest và lệnh kiểm tra đồng thời ở trên. Dừng ở giai đoạn 2.
+- Khi kiểm thử lại trong môi trường riêng, chạy php vendor/bin/phpunit --filter ReconciliationTest và lệnh kiểm tra đồng thời ở trên.
 
-### Kế hoạch Sprint đề xuất sau khi chốt phạm vi
+### Kế hoạch Sprint đề xuất
 
 | Sprint dự kiến | User Story | Tiêu chí nghiệm thu |
 |---|---|---|
-| 1 · P0 | Khách thanh toán qua VNPay | IPN hợp lệ ghi đúng một lần, Return không ghi tiền, kiểm tra sandbox và callback song song trên MariaDB. |
+| 1 · P0 | Khách thanh toán qua VNPay hoặc chuyển khoản | IPN và webhook hợp lệ ghi đúng một lần, Return không ghi tiền, kiểm tra sandbox và callback song song trên MariaDB. |
 | 2 · P1 | Khách theo dõi đơn và admin đối soát | Hiển thị thiếu, thừa, giữ hàng và lịch sử trên mobile/desktop. Xác nhận sao kê có tham chiếu, hủy và hoàn có bằng chứng. |
 | 3 · P2 | Nhóm trình diễn và đối chiếu minh chứng | Build sạch, hồi quy và bảng đối chiếu Git đã ẩn dữ liệu. Ghi rõ môi trường chưa kiểm chứng. |
 
