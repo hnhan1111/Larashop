@@ -38,7 +38,7 @@ services:
       db:
         condition: service_healthy
     ports:
-      - "${LS_HTTP_BIND:-0.0.0.0}:${LS_HTTP_PORT:-8080}:80"
+      - "${LS_HTTP_BIND:-127.0.0.1}:${LS_HTTP_PORT:-8080}:80"
     environment: &app-env
       APP_NAME: LARASHOP
       APP_ENV: ${LS_APP_ENV:-local}          # "local" mới được seed dữ liệu mẫu; production dùng "production"

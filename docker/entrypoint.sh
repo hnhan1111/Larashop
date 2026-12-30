@@ -8,6 +8,16 @@ cd "$APP_DIR"
 
 mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs storage/app public/content-media
 
+# Never regenerate a deployed key or enable debugging/seed data on the server.
+if [ "${APP_ENV:-local}" = production ]; then
+  case "${APP_DEBUG:-false}" in false|0) ;; *) echo "Production requires APP_DEBUG=false" >&2; exit 1;; esac
+  case "${RUN_SEED:-false}" in false|0) ;; *) echo "Production requires RUN_SEED=false" >&2; exit 1;; esac
+  if [ -z "${APP_KEY:-}" ] && [ ! -s storage/app/.app_key ]; then
+    echo "Restore the existing application key before starting production" >&2
+    exit 1
+  fi
+fi
+
 # APP_KEY: ưu tiên biến môi trường; nếu trống thì sinh một lần và lưu trong volume storage.
 if [ -z "${APP_KEY:-}" ]; then
   if [ ! -s storage/app/.app_key ]; then

@@ -178,7 +178,7 @@ curl --fail http://127.0.0.1:8080/up
 
 Mở http://localhost:8080 (cửa hàng) và http://localhost:8080/admin. Tài khoản demo giống bảng ở trên (chỉ có khi `LS_APP_ENV=local` và `LS_RUN_SEED=true`).
 
-Khi chạy sau reverse proxy, đặt `LS_HTTP_BIND` thành địa chỉ nội bộ mà proxy truy cập được và đặt `LS_TRUSTED_PROXIES` theo địa chỉ nguồn mà Laravel nhận từ proxy. Bản demo trên VPS dùng [LARASHOP qua HTTPS](https://larashop.180-93-193-27.sslip.io/).
+Khi chạy sau reverse proxy, đặt `LS_HTTP_BIND` thành địa chỉ nội bộ mà proxy truy cập được và đặt `LS_TRUSTED_PROXIES` theo địa chỉ nguồn mà Laravel nhận từ proxy. Đặt LARASHOP_SITE bằng URL HTTPS đã xác minh khi triển khai. Xem docs/DEPLOY.md.
 
 Lệnh thường dùng:
 
