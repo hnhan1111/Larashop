@@ -31,6 +31,30 @@ class AdminController extends Controller
         return view('admin.dashboard');
     }
 
+    public function system()
+    {
+        Gate::authorize('administer');
+        $database = false;
+        $roleCounts = [];
+        $outOfStock = null;
+        $pending = null;
+        $bankEventTable = false;
+        try {
+            DB::select('SELECT 1');
+            $database = true;
+            $roleCounts = User::selectRaw('role, COUNT(*) AS total')->groupBy('role')->pluck('total','role');
+            $outOfStock = Sku::where('active',true)->where('stock',0)->count();
+            $pending = Order::where('payment_status','pending')->count();
+            $bankEventTable = \Illuminate\Support\Facades\Schema::hasTable('bank_events');
+        } catch (\Throwable $e) {
+            // Do not expose connection details, credentials or raw traces.
+            $database = false;
+        }
+        $vnpayConfigured = app(\App\Services\Vnpay::class)->ready();
+        $sepayMode = config('shop.sepay.mode');
+        return view('admin.system', compact('database','roleCounts','outOfStock','pending','bankEventTable','vnpayConfigured','sepayMode'));
+    }
+
     public function stats(Request $request)
     {
         $data = $request->validate(['period' => 'nullable|in:today,week,month,year,custom', 'from' => 'required_if:period,custom|nullable|date_format:Y-m-d', 'to' => 'required_if:period,custom|nullable|date_format:Y-m-d|after_or_equal:from']);
@@ -70,6 +94,7 @@ class AdminController extends Controller
 
     public function index(Request $request, string $section)
     {
+        Gate::authorize('manage-section', $section);
         $data = $request->validate(['q' => 'nullable|string|max:100', 'state' => 'nullable|in:0,1']);
         $query = AdminCatalog::query($section);
         $meta = AdminCatalog::SECTIONS[$section];
@@ -100,6 +125,7 @@ class AdminController extends Controller
 
     public function edit(string $section, string $id)
     {
+        Gate::authorize('manage-section', $section);
         $query = AdminCatalog::query($section);
         abort_if($id === 'new' && $section === 'users', 404);
         $item = $id === 'new' ? null : $query->findOrFail($id);
@@ -112,6 +138,7 @@ class AdminController extends Controller
 
     public function save(ManageRequest $request, string $section, string $id)
     {
+        Gate::authorize('manage-section', $section);
         $data = $request->validated();
         $query = AdminCatalog::query($section);
         $item = $id === 'new' ? null : $query->findOrFail($id);
@@ -135,6 +162,7 @@ class AdminController extends Controller
 
     public function destroy(string $section, int $id)
     {
+        Gate::authorize('manage-section', $section);
         abort_if($section === 'users', 403);
         try {
             AdminCatalog::query($section)->findOrFail($id)->delete();

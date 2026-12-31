@@ -12,3 +12,5 @@ Tham khảo giao diện của dự án PPManswear mà chủ đồ án cung cấp
 Dữ liệu demo thêm tám sản phẩm, các biến thể màu/cỡ/giá/kho, ba chiến dịch. Chỉ seeder tùy chọn chạy local/testing SQLite. Không chạy trên dữ liệu thật/VPS. Ảnh sản phẩm/chiến dịch và sprite WebP được sử dụng lại từ dự án mẫu local theo yêu cầu, tài liệu PPManswear/docs/ASSETS.md và TURNTABLE.md ghi là ảnh tạo bằng ImageGen. Ảnh 360° có 40 khung 8 cột × 5 hàng, 8 góc tham chiếu và góc trung gian ước lượng; không phải quét 3D hoặc xác minh sản phẩm vật lý. Phông Anton, Inter đi kèm giấy phép OFL trong public/menswear/fonts.
 
 Yêu thích lưu localStorage theo trình duyệt, không phải tài khoản đồng bộ server. Xem nhanh hiển thị giá tham khảo và mở trang sản phẩm thật để chọn SKU; giá, kho, đơn hàng, thanh toán được xác định theo backend LaraShop. Không thu tiền thật. Không triển khai VPS trong bước này.
+
+Bổ sung phân quyền customer/owner/admin và kiểm soát chọn SKU hết hàng: xem [STORE_ROLES.md](STORE_ROLES.md).

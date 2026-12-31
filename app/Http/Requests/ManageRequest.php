@@ -10,7 +10,7 @@ class ManageRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()->can('administer');
+        return $this->user()->can('manage-section', (string) $this->route('section'));
     }
 
     public function rules(): array
@@ -37,7 +37,7 @@ class ManageRequest extends FormRequest
                 'images' => 'nullable|array|max:6', 'images.*' => $image, 'positions' => 'nullable|array', 'positions.*' => 'nullable|integer|min:0|max:99999', 'delete_images' => 'nullable|array', 'delete_images.*' => 'integer'],
             'vouchers' => ['code' => ['required', 'alpha_dash:ascii', 'max:40', Rule::unique('vouchers')->ignore($id)], 'type' => 'required|in:percent,fixed', 'value' => 'required|integer|min:1|max:100000000', 'minimum' => 'required|integer|min:0|max:100000000', 'limit' => 'nullable|integer|min:1|max:9999999', 'active' => $active, 'public' => $active, 'starts_at' => 'required|date_format:Y-m-d\TH:i', 'ends_at' => 'required|date_format:Y-m-d\TH:i|after:starts_at'],
             'banners','articles','pages' => ['title' => $name, 'slug' => [...$slug, Rule::unique('contents')->where('kind', AdminCatalog::KINDS[$section])->ignore($id)], 'label' => 'nullable|string|max:120', 'body' => 'nullable|string|max:40000', 'image' => ['nullable', 'string', 'max:255', $safeLink], 'link' => ['nullable', 'string', 'max:255', $safeLink], 'active' => $active, 'position' => 'nullable|integer|min:0|max:9999', 'published_at' => 'nullable|date_format:Y-m-d\TH:i', 'cover_upload' => ['nullable', $image]],
-            'users' => ['role' => 'required|in:admin,customer', 'active' => $active],
+            'users' => ['role' => 'required|in:admin,owner,customer', 'active' => $active],
             default => abort(404),
         };
     }

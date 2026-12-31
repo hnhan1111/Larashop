@@ -15,9 +15,9 @@
 @if($section==='products')<img src="{{ $item->imageUrl() }}" alt="" loading="lazy" class="admin-thumb">@elseif($item->image)<img src="{{ str_starts_with($item->image,'/')?asset(ltrim($item->image,'/')):$item->image }}" alt="" loading="lazy" class="admin-thumb">@endif
 <div><strong>{{ $item->{$meta[2]} }}</strong>@if($section==='products' && $item->skus->isNotEmpty())<div class="small text-secondary">Mã hàng: {{ $item->skus->pluck('sku')->take(3)->join(', ') }}</div>@endif</div></div></td>
 @switch($section)
-@case('products')<td>{{ $item->category->name }}</td><td class="text-nowrap">{{ number_format($item->skus->min('original_price') ?? 0,0,',','.') }} ₫ / <span class="price">{{ number_format($item->skus->min('price') ?? 0,0,',','.') }} ₫</span></td><td>{{ $item->skus->where('active',true)->sum('stock') }}</td>@break
+@case('products')<td>{{ $item->category->name }}</td><td class="text-nowrap">{{ number_format($item->skus->min('original_price') ?? 0,0,',','.') }} ₫ / <span class="price">{{ number_format($item->skus->min('price') ?? 0,0,',','.') }} ₫</span></td><td>{{ $item->skus->where('active',true)->sum('stock') }} @if($item->skus->where('active',true)->sum('stock')===0)<span class="badge text-bg-warning">Hết hàng</span>@endif</td>@break
 @case('categories')<td><code>{{ $item->slug }}</code></td><td>{{ $item->parent?->name ?? '—' }}</td>@break
-@case('users')<td>{{ $item->email }}</td><td>{{ $item->role }}</td>@break
+@case('users')<td>{{ $item->email }}</td><td>{{ match($item->role){'admin'=>'Admin kỹ thuật','owner'=>'Chủ cửa hàng',default=>'Khách hàng'} }}</td>@break
 @case('vouchers')<td>{{ $item->type==='percent'?$item->value.'%':number_format($item->value,0,',','.').' ₫' }}</td><td>{{ $item->used }} / {{ $item->limit ?? '∞' }}</td><td>{{ $item->ends_at->format('d/m/Y H:i') }}</td>@break
 @case('banners')<td>{{ $item->label }}</td><td>{{ $item->position }}</td>@break
 @default<td><code>{{ $item->slug }}</code></td><td>{{ $item->published_at?->format('d/m/Y H:i') ?? '—' }}</td>

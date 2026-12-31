@@ -34,25 +34,26 @@ Route::middleware('active')->group(function () {
         Route::post('/dang-xuat', [AccountController::class, 'logout'])->name('logout');
         Route::view('/tai-khoan', 'account', ['mode' => 'profile'])->name('profile');
         Route::post('/tai-khoan', [AccountController::class, 'profile']);
-        Route::get('/dat-hang', [ShopController::class, 'checkout'])->name('checkout')->block(10, 10);
-        Route::post('/dat-hang', [ShopController::class, 'place'])->block(10, 10);
+        Route::get('/dat-hang', [ShopController::class, 'checkout'])->name('checkout')->middleware('can:purchase')->block(10, 10);
+        Route::post('/dat-hang', [ShopController::class, 'place'])->middleware('can:purchase')->block(10, 10);
         Route::get('/don-hang', [ShopController::class, 'orders'])->name('orders');
         Route::get('/don-hang/{order}', [ShopController::class, 'order'])->name('orders.show');
         Route::get('/don-hang/{order}/trang-thai', [ShopController::class, 'orderStatus'])
             ->middleware('throttle:30,1')->name('orders.status');
-        Route::post('/don-hang/{order}/chuyen-khoan', [ShopController::class, 'useBankTransfer'])->name('orders.bank');
-        Route::prefix('admin')->name('admin.')->middleware('can:administer')->group(function () {
+        Route::post('/don-hang/{order}/chuyen-khoan', [ShopController::class, 'useBankTransfer'])->name('orders.bank')->middleware('can:purchase');
+        Route::prefix('admin')->name('admin.')->middleware('can:operate-store')->group(function () {
             Route::get('/', [AdminController::class, 'dashboard'])->name('home');
             Route::get('/transactions', \App\Http\Controllers\TransactionController::class)->name('transactions');
             Route::get('/bank', [BankController::class, 'index'])->name('bank');
             Route::post('/bank/{id}', [BankController::class, 'link'])->whereNumber('id')->name('bank.link');
             Route::get('/stats', [AdminController::class, 'stats'])->name('stats');
+            Route::get('/system', [AdminController::class, 'system'])->middleware('can:administer')->name('system');
             Route::get('/orders', [AdminController::class, 'orders'])->name('orders');
             Route::get('/orders/{order}', [AdminController::class, 'order'])->name('order');
             Route::post('/orders/{order}', [AdminController::class, 'updateOrder'])->name('update-order');
             Route::post('/orders/{order}/payment', [AdminController::class, 'reconcile'])->name('reconcile');
-            Route::get('/settings', [AdminController::class, 'settings'])->name('settings');
-            Route::post('/settings', [AdminController::class, 'saveSettings'])->name('save-settings');
+            Route::get('/settings', [AdminController::class, 'settings'])->middleware('can:administer')->name('settings');
+            Route::post('/settings', [AdminController::class, 'saveSettings'])->middleware('can:administer')->name('save-settings');
             Route::get('/manage/{section}', [AdminController::class, 'index'])->name('index');
             Route::get('/manage/{section}/{id}', [AdminController::class, 'edit'])->name('edit')->where('id', 'new|[0-9]+');
             Route::post('/manage/{section}/{id}', [AdminController::class, 'save'])->where('id', 'new|[0-9]+')->name('save');

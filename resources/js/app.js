@@ -39,11 +39,28 @@ if (buy) {
     let submitting = false;
 
     function update() {
+        const hasStock = variants.some(variant => Number(variant.stock) > 0);
+        // Each option is enabled only when an in-stock SKU matches all earlier choices.
+        // Changing color can reset an incompatible size and never traps the customer.
+        selectors.forEach((select, index) => {
+            const earlier = selectors.slice(0, index).filter(other => other.value);
+            for (const option of select.options) {
+                if (!option.value) continue;
+                const possible = variants.filter(variant =>
+                    variant.options[select.dataset.option] === option.value &&
+                    earlier.every(other => variant.options[other.dataset.option] === other.value));
+                const inStock = possible.some(variant => Number(variant.stock) > 0);
+                option.disabled = !inStock;
+                option.textContent = option.value + (inStock ? '' : possible.length ? ' (Hết hàng)' : ' (Không có)');
+            }
+            if (select.selectedOptions[0]?.disabled) select.value = '';
+        });
         const complete = selectors.every(select => select.value);
         const sku = complete && variants.find(variant => selectors.every(select => variant.options[select.dataset.option] === select.value));
         available = Boolean(sku?.stock);
-        buy.elements.sku_id.value = sku?.id || '';
+        buy.elements.sku_id.value = available ? sku.id : '';
         const quantity = buy.elements.quantity;
+        quantity.disabled = !available;
         quantity.max = Math.min(99, Math.max(1, sku?.stock || 0));
         if (Number(quantity.value) > Number(quantity.max)) quantity.value = quantity.max;
         price.textContent = sku ? money.format(sku.price) : initialPrice;
@@ -51,7 +68,7 @@ if (buy) {
         original.textContent = original.hidden ? '' : money.format(sku.original_price);
         itemCode.hidden = !sku;
         itemCodeValue.textContent = sku?.sku ?? '';
-        buy.querySelector('[data-stock]').textContent = !complete ? 'Chọn phiên bản để xem tình trạng hàng.'
+        buy.querySelector('[data-stock]').textContent = !hasStock ? 'Sản phẩm đã hết hàng.' : !complete ? 'Chọn phiên bản để xem tình trạng hàng.'
             : !sku ? 'Phiên bản này không có sẵn.' : available ? 'Còn ' + sku.stock + ' sản phẩm' : 'Hết hàng';
         submit.disabled = submitting || !available;
     }

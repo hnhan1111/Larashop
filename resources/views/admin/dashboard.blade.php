@@ -1,7 +1,7 @@
 @extends('layout')
 @section('title','Tổng quan')
 @section('body')
-<h1>Tổng quan</h1>
+<h1>Tổng quan {{ auth()->user()->role === 'owner' ? 'cửa hàng' : 'quản trị' }}</h1><p class="small text-secondary">{{ auth()->user()->role === 'owner' ? 'Chủ cửa hàng · quản lý kinh doanh, hàng hóa, đơn và đối soát' : 'Admin kỹ thuật · quyền toàn hệ thống' }}</p>
 <p class="text-secondary">Doanh thu theo ngày xác nhận thanh toán, đơn theo ngày tạo. Sản phẩm và khách hàng tính theo dữ liệu hiện tại.</p>
 <form class="surface p-3 mb-4 row mx-0 g-3 align-items-end" id="stats-form" action="{{ route('admin.stats') }}">
 <div class="col-md-4"><label class="form-label" for="stats-period">Khoảng thời gian</label><select class="form-select" id="stats-period" name="period">@foreach(['today'=>'Hôm nay','week'=>'Tuần này','month'=>'Tháng này','year'=>'Năm nay','custom'=>'Tùy chọn'] as $key=>$value)<option value="{{ $key }}" @selected($key==='month')>{{ $value }}</option>@endforeach</select></div>

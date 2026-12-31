@@ -22,9 +22,9 @@ class AccountController extends Controller
             return back()->withErrors(['email' => 'Email hoặc mật khẩu không hợp lệ.'])->onlyInput('email');
         }
         $request->session()->regenerate();
-        $cart->merge();
+        if ($request->user()->can('purchase')) { $cart->merge(); }
 
-        return redirect()->intended(route('home'));
+        return redirect()->intended(route(match ($request->user()->role) { 'admin' => 'admin.system', 'owner' => 'admin.home', default => 'home' }));
     }
 
     public function register(Request $request, Cart $cart)
@@ -36,9 +36,9 @@ class AccountController extends Controller
         ]));
         Auth::login($user);
         $request->session()->regenerate();
-        $cart->merge();
+        if ($request->user()->can('purchase')) { $cart->merge(); }
 
-        return redirect()->intended(route('home'));
+        return redirect()->intended(route(match ($request->user()->role) { 'admin' => 'admin.system', 'owner' => 'admin.home', default => 'home' }));
     }
 
     public function logout(Request $request)

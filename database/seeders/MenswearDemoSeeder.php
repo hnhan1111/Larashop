@@ -6,6 +6,7 @@ use App\Models\Category;
 use App\Models\Content;
 use App\Models\Product;
 use App\Models\Sku;
+use App\Models\User;
 use Illuminate\Database\Seeder;
 
 class MenswearDemoSeeder extends Seeder
@@ -15,6 +16,14 @@ class MenswearDemoSeeder extends Seeder
         // Optional isolated preview only: never run on production or MariaDB.
         if (! app()->environment('local', 'testing') || config('database.default') !== 'sqlite') {
             throw new \RuntimeException('MenswearDemoSeeder is restricted to local SQLite previews.');
+        }
+
+        // Fixture account for the isolated local demonstration, never production.
+        $owner = User::firstOrCreate(['email'=>'owner@larashop.test'], [
+            'name'=>'Chủ cửa hàng LARASHOP', 'password'=>'OwnerDemo@2026',
+        ]);
+        if ($owner->wasRecentlyCreated) {
+            $owner->forceFill(['role'=>'owner','active'=>true])->save();
         }
 
         $men = Category::firstOrCreate(['slug' => 'nam'], ['name' => 'Thời trang nam']);
@@ -44,7 +53,7 @@ class MenswearDemoSeeder extends Seeder
                 $options = ['Màu' => $color, 'Kích cỡ' => $size];
                 $product->skus()->firstOrCreate(['sku' => 'LS-'.strtoupper($photo).'-'.($index+1)], [
                     'options' => $options, 'option_key' => Sku::key($options), 'price' => $price,
-                    'original_price' => $original, 'stock' => 8+$index*3, 'active' => true,
+                    'original_price' => $original, 'stock' => ($photo === 'havana' || ($photo === 'rider' && $size === 'XL')) ? 0 : 8+$index*3, 'active' => true,
                 ]);
             }
             foreach ([$photo, $photo.'-look'] as $position => $file) {

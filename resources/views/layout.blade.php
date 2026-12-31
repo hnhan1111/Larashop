@@ -17,15 +17,15 @@
 <a class="{{ request()->routeIs('admin.home')?'selected':'' }}" href="{{ route('admin.home') }}"><i class="fa-solid fa-chart-line"></i> Tổng quan</a>
 <a class="{{ request()->routeIs('admin.order*')?'selected':'' }}" href="{{ route('admin.orders') }}"><i class="fa-solid fa-receipt"></i> Đơn hàng</a>
 <a class="{{ request()->routeIs('admin.transactions','admin.bank*')?'selected':'' }}" href="{{ route('admin.transactions') }}"><i class="fa-solid fa-money-bill-transfer"></i> Giao dịch</a>
-@foreach(\App\Services\AdminCatalog::SECTIONS as $key=>$entry)
+@foreach(\App\Services\AdminCatalog::SECTIONS as $key=>$entry)@can('manage-section',$key)
 <a class="{{ request()->route('section')===$key?'selected':'' }}" href="{{ route('admin.index',$key) }}"><i class="fa-solid fa-{{ $entry[3] }}"></i> {{ $entry[0] }}</a>
-@endforeach
-<a class="{{ request()->routeIs('admin.settings')?'selected':'' }}" href="{{ route('admin.settings') }}"><i class="fa-solid fa-gear"></i> Cấu hình</a>
-<a href="{{ route('home') }}"><i class="fa-solid fa-arrow-up-right-from-square"></i> Đến cửa hàng</a>
+@endcan @endforeach
+@can('administer')<a class="{{ request()->routeIs('admin.settings')?'selected':'' }}" href="{{ route('admin.settings') }}"><i class="fa-solid fa-gear"></i> Cấu hình</a><a class="{{ request()->routeIs('admin.system')?'selected':'' }}" href="{{ route('admin.system') }}"><i class="fa-solid fa-server"></i> Kiểm tra hệ thống</a>@endcan
+<a href="{{ route('home') }}"><i class="fa-solid fa-arrow-up-right-from-square"></i> Đến cửa hàng</a><form method="post" action="{{ route('logout') }}">@csrf<button type="submit" class="btn btn-outline-light w-100 mt-2">Đăng xuất</button></form>
 </nav>
 </aside>
 <div class="admin-body">
-<header class="admin-header"><button class="btn btn-outline-primary d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#admin-nav" aria-label="Mở menu"><i class="fa-solid fa-bars"></i></button><span class="ms-auto"><i class="fa-regular fa-circle-user me-2"></i>{{ auth()->user()->name }}</span></header>
+<header class="admin-header"><button class="btn btn-outline-primary d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#admin-nav" aria-label="Mở menu"><i class="fa-solid fa-bars"></i></button><span class="ms-auto"><i class="fa-regular fa-circle-user me-2"></i>{{ auth()->user()->name }} <span class="badge text-bg-secondary ms-2">{{ auth()->user()->role === 'admin' ? 'Admin kỹ thuật' : 'Chủ cửa hàng' }}</span></span></header>
 @else
 @if(config('shop.free_shipping')>0)
 <div class="delivery-strip"><i class="fa-solid fa-truck-fast" aria-hidden="true"></i> Miễn phí vận chuyển cho đơn từ {{ number_format(config('shop.free_shipping'),0,',','.') }} ₫</div>
@@ -48,15 +48,15 @@
 <button class="shop-icon" aria-label="Tài khoản" type="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="fa-regular fa-user"></i></button>
 <div class="dropdown-menu dropdown-menu-end">
 <span class="dropdown-header text-truncate">{{ auth()->user()->name }}</span>
-<a class="dropdown-item" href="{{ route('profile') }}">Tài khoản</a><a class="dropdown-item" href="{{ route('orders') }}">Đơn hàng</a>
-@can('administer')<a class="dropdown-item" href="{{ route('admin.home') }}">Quản trị</a>@endcan
+<a class="dropdown-item" href="{{ route('profile') }}">Tài khoản</a><a class="dropdown-item" href="{{ route(auth()->user()->can('operate-store') ? 'admin.orders' : 'orders') }}">Đơn hàng</a>
+@can('operate-store')<a class="dropdown-item" href="{{ route(auth()->user()->role === 'admin' ? 'admin.system' : 'admin.home') }}">{{ auth()->user()->role === 'admin' ? 'Admin kỹ thuật' : 'Chủ cửa hàng' }}</a>@endcan
 <form method="post" action="{{ route('logout') }}">@csrf<button class="dropdown-item">Đăng xuất</button></form></div>
 </div>
 @else
 <a class="shop-icon" href="{{ route('login') }}" aria-label="Đăng nhập"><i class="fa-regular fa-user"></i><span class="d-none d-xl-inline">Đăng nhập</span></a>
 <a class="d-none d-xl-inline shop-register" href="{{ route('register') }}">Đăng ký</a>
 @endauth
-<a class="shop-icon position-relative" href="{{ route('cart') }}" aria-label="Giỏ hàng"><i class="fa-solid fa-bag-shopping"></i><span class="cart-count" data-cart-count aria-live="polite">{{ array_sum((auth()->user()?->cart ?? session('cart',[]))['items'] ?? []) }}</span></a>
+@if(!auth()->check() || auth()->user()->can('purchase'))<a class="shop-icon position-relative" href="{{ route('cart') }}" aria-label="Giỏ hàng"><i class="fa-solid fa-bag-shopping"></i><span class="cart-count" data-cart-count aria-live="polite">{{ array_sum((auth()->user()?->cart ?? session('cart',[]))['items'] ?? []) }}</span></a>@endif
 </div>
 </nav>
 </header>

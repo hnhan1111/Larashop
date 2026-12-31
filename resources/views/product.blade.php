@@ -33,21 +33,21 @@
     $initial=$product->variable?null:$product->offers->first();
 @endphp
 <div class="d-flex flex-wrap gap-2 align-items-baseline detail-price" aria-live="polite"><strong class="price fs-4" data-price>{{ $initial?'': 'Từ ' }}{{ number_format($initial?->price ?? $product->offers->min('price'),0,',','.') }} ₫</strong><del class="text-secondary" data-original @if(!$initial || $initial->original_price<=$initial->price) hidden @endif>{{ $initial?number_format($initial->original_price,0,',','.').' ₫':'' }}</del></div>
-<form method="post" action="{{ route('cart.item') }}" id="buy-form" data-variants="{{ $product->offers->map->only(['id','sku','options','price','original_price','stock'])->toJson() }}" data-variable="{{ (int)$product->variable }}">
+@if(!auth()->check() || auth()->user()->can('purchase'))<form method="post" action="{{ route('cart.item') }}" id="buy-form" data-variants="{{ $product->offers->map->only(['id','sku','options','price','original_price','stock'])->toJson() }}" data-variable="{{ (int)$product->variable }}">
 @csrf<input type="hidden" name="action" value="add"><input type="hidden" name="sku_id" value="{{ $initial?->id }}">
 <div class="row g-3">
 @foreach($options as $name=>$values)
-<div class="col-6"><label class="form-label" for="option-{{ $loop->index }}">{{ $name }}</label><select required class="form-select" id="option-{{ $loop->index }}" data-option="{{ $name }}"><option value="">Chọn {{ mb_strtolower($name) }}</option>@foreach($values as $value)<option value="{{ $value }}">{{ $value }}</option>@endforeach</select></div>
+<div class="col-6"><label class="form-label" for="option-{{ $loop->index }}">{{ $name }}</label><select required class="form-select" id="option-{{ $loop->index }}" data-option="{{ $name }}"><option value="">Chọn {{ mb_strtolower($name) }}</option>@foreach($values as $value)@php($inStock = $product->offers->contains(fn($offer) => $offer->stock > 0 && ($offer->options[$name] ?? null) === $value))<option value="{{ $value }}" @disabled(!$inStock)>{{ $value }}{{ $inStock ? '' : ' (Hết hàng)' }}</option>@endforeach</select></div>
 @endforeach
 <div class="col-5 col-lg-4"><label class="form-label" for="quantity">Số lượng</label><input class="form-control" id="quantity" name="quantity" type="number" value="1" min="1" max="{{ min(99,max(1,$initial?->stock ?? 1)) }}" required></div>
 <div class="col d-flex flex-column justify-content-end small pb-1" aria-live="polite">
     <span data-item-code @if(!$initial) hidden @endif>Mã hàng: <span data-item-code-value>{{ $initial?->sku }}</span></span>
-    <span data-stock class="text-secondary">{{ $initial?($initial->stock?'Còn '.$initial->stock.' sản phẩm':'Hết hàng'):'Chọn phiên bản để xem tình trạng hàng.' }}</span>
+    <span data-stock class="text-secondary" aria-live="polite">{{ $initial?($initial->stock?'Còn '.$initial->stock.' sản phẩm':'Hết hàng'):'Chọn phiên bản để xem tình trạng hàng.' }}</span>
 </div>
 </div>
-<button type="submit" class="btn btn-primary w-100 mt-4 py-3" @disabled(!$initial?->stock)><i class="fa-solid fa-bag-shopping me-2" aria-hidden="true"></i> Thêm vào giỏ</button>
+@if(!$product->offers->contains(fn($offer) => $offer->stock > 0))<div class="alert alert-warning mt-3" role="status">Sản phẩm hết hàng. Vui lòng chọn sản phẩm khác.</div>@endif<button type="submit" class="btn btn-primary w-100 mt-4 py-3" @disabled(!$initial?->stock)><i class="fa-solid fa-bag-shopping me-2" aria-hidden="true"></i> Thêm vào giỏ</button>
 <p class="mt-2 mb-0" data-buy-message role="status"></p>
-</form>
+</form>@else<div class="alert alert-info mt-4">Tài khoản quản trị chỉ xem sản phẩm. Dùng tài khoản khách hàng để đặt hàng.</div>@endif
 <hr class="my-4"><h2 class="h6">Mô tả sản phẩm</h2><div class="preserve-lines text-secondary">{{ $product->description }}</div>
 </div></div></div>
 @endsection

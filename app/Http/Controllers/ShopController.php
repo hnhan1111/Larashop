@@ -114,6 +114,7 @@ class ShopController extends Controller
 
     public function cart(Cart $cart)
     {
+        if (auth()->check()) { Gate::authorize('purchase'); }
         $state = $cart->state();
 
         return view('cart', ['quote' => $cart->quote($state), 'state' => $state]);
@@ -121,6 +122,7 @@ class ShopController extends Controller
 
     public function cartItem(Request $request, Cart $cart)
     {
+        if ($request->user()) { Gate::authorize('purchase'); }
         $data = $request->validate(['sku_id' => 'required|integer|min:1', 'quantity' => 'required|integer|min:0|max:99', 'action' => 'required|in:add,set']);
         $cart->set($data['sku_id'], $data['quantity'], $data['action'] === 'add');
 
@@ -129,6 +131,7 @@ class ShopController extends Controller
 
     public function voucher(Request $request, Cart $cart)
     {
+        if ($request->user()) { Gate::authorize('purchase'); }
         $data = $request->validate(['code' => 'nullable|string|max:40']);
         $cart->voucher($data['code'] ?? null);
 

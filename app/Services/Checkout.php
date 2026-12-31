@@ -42,7 +42,7 @@ class Checkout
     {
         return DB::transaction(function () use ($user, $data) {
             $user = User::lockForUpdate()->findOrFail($user->id);
-            abort_unless($user->active, 403);
+            abort_unless($user->active && $user->role === 'customer', 403);
             $intent = $data['checkout_token'];
             if ($existing = Order::where('user_id', $user->id)->where('intent', $intent)->first()) {
                 return $existing;

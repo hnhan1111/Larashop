@@ -7,7 +7,7 @@
 @csrf
 @if($section==='users')
 <p><strong>{{ $item->name }}</strong> · {{ $item->email }}</p>
-<div class="mb-3"><label for="role" class="form-label">Vai trò</label><select id="role" name="role" class="form-select"><option value="admin" @selected(old('role',$item->role)==='admin')>Admin</option><option value="customer" @selected(old('role',$item->role)==='customer')>Khách hàng</option></select></div>
+<div class="mb-3"><label for="role" class="form-label">Vai trò</label><select id="role" name="role" class="form-select"><option value="admin" @selected(old('role',$item->role)==='admin')>Admin kỹ thuật</option><option value="owner" @selected(old('role',$item->role)==='owner')>Chủ cửa hàng</option><option value="customer" @selected(old('role',$item->role)==='customer')>Khách hàng</option></select></div>
 @elseif($section==='vouchers')
 <div class="row g-3 mb-3">
 @foreach(['code'=>['Mã voucher','text',true],'value'=>['Mức giảm','number',true],'minimum'=>['Đơn tối thiểu (₫)','number',true],'limit'=>['Giới hạn lượt dùng','number',false],'starts_at'=>['Bắt đầu','datetime-local',true],'ends_at'=>['Kết thúc','datetime-local',true]] as $key=>[$label,$type,$required])

@@ -45,3 +45,21 @@ Artisan::command('shop:create-admin {email}', function (string $email) {
 
     return 0;
 })->purpose('Tạo tài khoản quản trị trên máy chủ');
+
+Artisan::command('shop:create-owner {email}', function (string $email) {
+    $email = Str::lower(trim($email));
+    $name = $this->ask('Tên chủ cửa hàng');
+    $password = $this->secret('Mật khẩu (từ 12 ký tự)');
+    $confirmation = $this->secret('Xác nhận mật khẩu');
+    $validator = Validator::make([
+        'name'=>$name,'email'=>$email,'password'=>$password,'password_confirmation'=>$confirmation,
+    ], ['name'=>'required|string|max:100','email'=>'required|email|max:255|unique:users','password'=>'required|string|min:12|max:72|confirmed']);
+    if ($validator->fails()) {
+        foreach ($validator->errors()->all() as $message) { $this->error($message); }
+        return 1;
+    }
+    $user = new User;
+    $user->forceFill(['name'=>$name,'email'=>$email,'password'=>$password,'role'=>'owner','active'=>true])->save();
+    $this->info('Đã tạo tài khoản chủ cửa hàng.');
+    return 0;
+})->purpose('Tạo tài khoản chủ cửa hàng, không có quyền quản trị kỹ thuật');
