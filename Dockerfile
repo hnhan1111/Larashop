@@ -6,6 +6,7 @@ WORKDIR /app
 COPY package.json package-lock.json vite.config.js ./
 RUN npm ci --no-audit --no-fund
 COPY resources ./resources
+COPY public/menswear/fonts ./public/menswear/fonts
 RUN npm run build
 
 # ---------- 2) Ứng dụng: PHP 8.3 + Apache ----------

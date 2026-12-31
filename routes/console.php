@@ -63,3 +63,13 @@ Artisan::command('shop:create-owner {email}', function (string $email) {
     $this->info('Đã tạo tài khoản chủ cửa hàng.');
     return 0;
 })->purpose('Tạo tài khoản chủ cửa hàng, không có quyền quản trị kỹ thuật');
+
+Artisan::command('shop:install-menswear-catalog {--confirm : Explicitly add the illustrative catalog}', function () {
+    if (!$this->option('confirm')) {
+        $this->error('Backup database first; then repeat with --confirm.');
+        return 1;
+    }
+    app(\Database\Seeders\MenswearCatalogSeeder::class)->run(true);
+    $this->info('Menswear catalog imported; existing product stock, accounts, payments and orders retained.');
+    return 0;
+})->purpose('Import illustrative catalog without creating users or resetting existing stock');
