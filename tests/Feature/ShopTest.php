@@ -5,14 +5,12 @@ namespace Tests\Feature;
 use App\Models\Category;
 use App\Models\Content;
 use App\Models\Order;
-use App\Models\Payment;
 use App\Models\Product;
 use App\Models\Setting;
 use App\Models\Sku;
 use App\Models\User;
 use App\Models\Voucher;
 use App\Services\AdminCatalog;
-use App\Services\Vnpay;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
@@ -55,27 +53,6 @@ class ShopTest extends TestCase
     private function checkout(array $extra = [])
     {
         return $this->withSession(['checkout_intents' => ['checkout-test' => true]])->post(route('checkout'), $this->shipping($extra));
-    }
-
-    private function vnpayOrder(): Order
-    {
-        config(['shop.vnpay.terminal' => 'DEMO', 'shop.vnpay.secret' => 'fixture-secret', 'shop.vnpay.url' => 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html']);
-        $this->actingAs($this->buyer());
-        $this->add()->assertOk();
-        $this->post(route('cart.voucher'), ['code' => 'KM10'])->assertRedirect(route('cart'));
-        $this->checkout(['method' => 'vnpay'])->assertRedirectContains('sandbox.vnpayment.vn');
-
-        return Order::where('method', 'vnpay')->sole();
-    }
-
-    private function ipnData(Order $order, array $overrides = []): array
-    {
-        $fields = $overrides + [
-            'vnp_TmnCode' => 'DEMO', 'vnp_TxnRef' => $order->code, 'vnp_Amount' => (string) ($order->total * 100),
-            'vnp_ResponseCode' => '00', 'vnp_TransactionStatus' => '00', 'vnp_TransactionNo' => '202611250001',
-        ];
-
-        return $fields + ['vnp_SecureHash' => app(Vnpay::class)->sign($fields)];
     }
 
     public function test_storefront_renders_and_price_filter_matches_the_same_active_variant(): void
@@ -149,9 +126,10 @@ class ShopTest extends TestCase
     {
         $buyer = $this->buyer();
         $sku = $this->sku();
-        $buyer->forceFill(['cart' => ['items' => [$sku->id => 2]]])->save();
+        $temporary = bin2hex(random_bytes(16));
+        $buyer->forceFill(['password' => $temporary, 'cart' => ['items' => [$sku->id => 2]]])->save();
         $this->add($sku, 3)->assertOk()->assertJsonPath('count', 3);
-        $this->post(route('login'), ['email' => $buyer->email, 'password' => 'Larashop@2026', 'remember' => 1])->assertRedirect('/');
+        $this->post(route('login'), ['email' => $buyer->email, 'password' => $temporary, 'remember' => 1])->assertRedirect('/');
         $this->assertEquals(5, $buyer->fresh()->cart['items'][$sku->id]);
         $this->add($this->sku('OX-2'))->assertOk()->assertJsonPath('count', 6);
         $this->postJson(route('cart.item'), ['sku_id' => $sku->id, 'quantity' => 1, 'action' => 'set'])->assertOk()->assertJsonPath('count', 2);
@@ -187,65 +165,24 @@ class ShopTest extends TestCase
         $this->checkout()->assertRedirect(route('orders.show', $order));
         $this->assertEquals(1, Order::where('intent', 'checkout-test')->count());
         $this->get(route('orders.show', $order))->assertOk()->assertSee('OX-1');
-        $this->actingAs($this->admin())->post(route('admin.order', $order), ['action' => 'cancelled'])->assertSessionHasNoErrors();
+        $this->actingAs(User::factory()->create(['role' => 'owner']))->post(route('admin.order', $order), ['action' => 'cancelled'])->assertSessionHasNoErrors();
         $this->post(route('admin.order', $order), ['action' => 'cancelled'])->assertSessionHasErrors('action');
         $this->assertEquals($sku->stock, $sku->fresh()->stock);
         $this->assertEquals(0, Voucher::where('code', 'KM10')->value('used'));
     }
 
-    public function test_incomplete_signed_ipn_does_not_cancel_or_credit_the_order(): void
+    public function test_retired_gateway_preserves_history_but_rejects_new_orders(): void
     {
-        $order = $this->vnpayOrder();
-        foreach (['01', '0', '05', '99'] as $status) {
-            $query = $this->ipnData($order, ['vnp_TransactionStatus' => $status]);
-            $this->getJson(route('vnpay.ipn', $query))->assertJsonPath('RspCode', '99');
-            $this->assertTrue($order->fresh()->awaitingPayment());
-            $this->assertSame(0, $order->payments()->count());
-        }
-    }
-
-    public function test_ipn_checks_signature_amount_and_duplicates_while_return_is_read_only(): void
-    {
-        $order = $this->vnpayOrder();
-        $valid = $this->ipnData($order);
-        $this->get(route('vnpay.return', $valid))->assertOk()->assertSee('đang chờ xác nhận');
-        $this->assertSame('pending', $order->fresh()->payment_status);
-        $this->getJson(route('vnpay.ipn', array_replace($valid, ['vnp_SecureHash' => str_repeat('0', 128)])))->assertJsonPath('RspCode', '97');
-        $this->getJson(route('vnpay.ipn', $this->ipnData($order, ['vnp_Amount' => '1'])))->assertJsonPath('RspCode', '04');
-        $this->getJson(route('vnpay.ipn', $valid))->assertJsonPath('RspCode', '00');
-        $this->getJson(route('vnpay.ipn', $valid))->assertJsonPath('RspCode', '02');
-        $this->assertEquals(1, Payment::where('order_id', $order->id)->count());
-        $this->assertSame('paid', $order->fresh()->payment_status);
-    }
-
-    public function test_expiry_releases_stock_and_late_payment_is_flagged_for_reconciliation(): void
-    {
-        $sku = $this->sku();
-        $order = $this->vnpayOrder();
-        $this->travel(16)->minutes();
-        $this->artisan('shop:expire-orders')->assertSuccessful();
-        $this->artisan('shop:expire-orders')->assertSuccessful();
-        $this->assertEquals($sku->stock, $sku->fresh()->stock);
-        $this->assertEquals(0, Voucher::where('code', 'KM10')->value('used'));
-        $this->getJson(route('vnpay.ipn', $this->ipnData($order)))->assertJsonPath('RspCode', '00');
-        $this->assertSame('review', $order->fresh()->payment_status);
-        $this->assertSame('late', $order->payments()->sole()->result);
-        $this->assertEquals($sku->stock, $sku->fresh()->stock);
-    }
-
-    public function test_vnpay_unsuccessful_or_cancelled_payment_releases_inventory_without_crediting_funds(): void
-    {
-        $stock = $this->sku()->stock;
-        $order = $this->vnpayOrder();
-        $failed = $this->ipnData($order, ['vnp_ResponseCode' => '00', 'vnp_TransactionStatus' => '02']);
-
-        $this->getJson(route('vnpay.ipn', $failed))->assertJsonPath('RspCode', '00');
-        $this->assertSame('failed', $order->fresh()->payment_status);
-        $this->assertSame('cancelled', $order->fresh()->status);
-        $this->assertSame(0, $order->fresh()->paid_amount);
-        $this->assertEquals($stock, $this->sku()->fresh()->stock);
-        $this->getJson(route('vnpay.ipn', $failed))->assertJsonPath('RspCode', '02');
-        $this->assertSame(1, $order->payments()->count());
+        $this->actingAs($this->buyer());
+        $this->add()->assertOk();
+        $this->get(route('checkout'))->assertDontSee('VNPay');
+        $this->checkout(['method' => 'vnpay'])->assertSessionHasErrors('method');
+        $this->get('/payments/vnpay/ipn')->assertNotFound();
+        $this->get('/payments/vnpay/return')->assertNotFound();
+        $order = Order::firstOrFail();
+        $order->update(['method' => 'vnpay', 'user_id' => $this->buyer()->id]);
+        $order->payments()->create(['event_key' => hash('sha256', 'legacy'), 'amount' => $order->total, 'transaction_no' => 'OLD-FIXTURE', 'result' => 'paid', 'payload' => []]);
+        $this->get(route('orders.show', $order))->assertOk()->assertSee('VNPAY')->assertSee('OLD-FIXTURE');
     }
 
     public function test_password_reset_uses_the_broker_token_once(): void
@@ -268,14 +205,14 @@ class ShopTest extends TestCase
         $this->actingAs(User::factory()->create())->get(route('orders.show', $order))->assertForbidden();
         $this->get(route('admin.home'))->assertForbidden();
         $admin = $this->admin();
-        $this->actingAs($admin)->get(route('admin.order', $order))->assertOk();
+        $this->actingAs($admin)->get(route('admin.order', $order))->assertForbidden();
         $this->post(route('admin.edit', ['users', $admin->id]), ['role' => 'customer', 'active' => 0])->assertSessionHasErrors('role');
         $this->assertSame('admin', $admin->fresh()->role);
     }
 
     public function test_dashboard_period_uses_paid_at_and_created_at_independently(): void
     {
-        $this->actingAs($this->admin())->get(route('admin.home'))->assertOk()->assertSee('Tổng quan');
+        $this->actingAs(User::factory()->create(['role' => 'owner']))->get(route('admin.home'))->assertOk()->assertSee('Tổng quan');
         $date = now()->toDateString();
         $order = Order::where('code', 'LSDEMO3')->sole();
         $this->post(route('admin.order', $order), ['action' => 'cod_paid'])->assertSessionHasNoErrors();

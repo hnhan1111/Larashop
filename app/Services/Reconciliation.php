@@ -6,6 +6,7 @@ use App\Models\Order;
 use App\Models\Payment;
 use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -28,7 +29,14 @@ class Reconciliation
     /** @return array{received:int,refunded:int,waived:int,net:int,covered:int} */
     public function totals(Order $order): array
     {
-        $sum = fn (array $results) => (int) $order->payments()->whereIn('result', $results)->sum('amount');
+        // Under REPEATABLE READ a prior lookup may have established an old snapshot.
+        // Read the latest committed entries after locking the order, including our own writes.
+        $entries = $order->payments()->orderBy('id');
+        if (DB::transactionLevel() > 0) {
+            $entries->lockForUpdate();
+        }
+        $rows = $entries->get(['result', 'amount']);
+        $sum = fn (array $results): int => (int) $rows->whereIn('result', $results)->sum('amount');
         $received = $sum(self::CREDIT);
         $refunded = $sum(['refund']);
         $waived = $sum(['waived']);

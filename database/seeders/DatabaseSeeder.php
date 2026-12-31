@@ -21,7 +21,7 @@ class DatabaseSeeder extends Seeder
         }
         foreach (['admin', 'customer'] as $role) {
             $user = User::firstOrCreate(['email' => $role.'@larashop.test'], [
-                'name' => $role === 'admin' ? 'Quản trị LARASHOP' : 'Nguyễn Hoàng An', 'password' => 'Larashop@2026', 'phone' => '0901234567', 'address' => 'Hải Phòng',
+                'name' => $role === 'admin' ? 'Quản trị LARASHOP' : 'Nguyễn Hoàng An', 'password' => bin2hex(random_bytes(24)), 'phone' => '0901234567', 'address' => 'Hải Phòng',
             ]);
             if ($user->wasRecentlyCreated) {
                 $user->forceFill(['role' => $role])->save();

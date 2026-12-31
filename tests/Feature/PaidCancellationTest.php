@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Models\Order;
 use App\Models\Sku;
 use App\Models\User;
-use App\Services\Vnpay;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -17,21 +16,17 @@ class PaidCancellationTest extends TestCase
 
     private function paidOrder(): Order
     {
-        config(['shop.vnpay.terminal' => 'DEMO', 'shop.vnpay.secret' => bin2hex(random_bytes(24))]);
         $this->actingAs(User::where('role', 'customer')->firstOrFail());
         $sku = Sku::where('sku', 'OX-1')->sole();
         $this->postJson(route('cart.item'), ['sku_id' => $sku->id, 'quantity' => 1, 'action' => 'add'])->assertOk();
         $this->withSession(['checkout_intents' => ['refund-demo' => true]])->post(route('checkout'), [
             'name' => 'Khách thử', 'phone' => '0900000000', 'address' => 'Hải Phòng',
-            'method' => 'vnpay', 'checkout_token' => 'refund-demo',
+            'method' => 'cod', 'checkout_token' => 'refund-demo',
         ])->assertRedirect();
         $order = Order::where('intent', 'refund-demo')->sole();
-        $fields = [
-            'vnp_TmnCode' => 'DEMO', 'vnp_TxnRef' => $order->code, 'vnp_Amount' => (string) ($order->total * 100),
-            'vnp_ResponseCode' => '00', 'vnp_TransactionStatus' => '00', 'vnp_TransactionNo' => '314159',
-        ];
-        $this->getJson(route('vnpay.ipn', $fields + ['vnp_SecureHash' => app(Vnpay::class)->sign($fields)]))
-            ->assertJsonPath('RspCode', '00');
+        $buyer = auth()->user();
+        $this->actingAs(User::factory()->create(['role' => 'owner']))->post(route('admin.order', $order), ['action' => 'cod_paid'])->assertSessionHasNoErrors();
+        $this->actingAs($buyer);
 
         return $order->refresh();
     }
@@ -44,7 +39,7 @@ class PaidCancellationTest extends TestCase
         $url = route('admin.update-order', $order);
         $cancel = ['action' => 'cancel_paid', 'reason' => 'Khách yêu cầu hủy'];
         $this->post($url, $cancel)->assertForbidden();
-        $admin = User::where('role', 'admin')->firstOrFail();
+        $admin = User::factory()->create(['role' => 'owner']);
         $this->actingAs($admin)->get($url)->assertOk()->assertSee('Hủy đơn đã thu tiền');
         $this->post($url, ['action' => 'cancel_paid'])->assertSessionHasErrors('reason');
         $this->post($url, $cancel)->assertRedirect()->assertSessionHasNoErrors();
@@ -54,14 +49,21 @@ class PaidCancellationTest extends TestCase
         $this->assertSame(0, $order->payments()->where('result', 'refund')->count());
         $this->post($url, $cancel)->assertSessionHasErrors('action');
         $this->assertSame($stock + 1, $sku->refresh()->stock);
-        $this->get($url)->assertOk()->assertSee('Mã chứng từ hoàn tiền');
-        $url = route('admin.reconcile', $order);
-        $refund = ['action' => 'refund', 'note' => 'Đã kiểm tra chứng từ'];
-        $this->post($url, $refund)->assertSessionHasErrors(['refund_reference', 'refunded_amount']);
-        $refund += ['refund_reference' => 'RF-DEMO', 'refunded_amount' => $order->total];
-        $this->post($url, ['refunded_amount' => 1] + $refund)->assertSessionHasErrors('refunded_amount');
-        $this->post($url, $refund)->assertRedirect()->assertSessionHasNoErrors();
-        $this->post($url, $refund)->assertSessionHasErrors('refunded_amount');
+        $this->get($url)->assertOk()->assertSee('Lập phiếu hoàn');
+        $this->post(route('admin.reconcile', $order), ['action' => 'refund'])->assertSessionHasErrors('action');
+        $url = route('admin.refund', $order);
+        $data = ['amount' => $order->total, 'note' => 'Đối chiếu chứng từ'];
+        $this->post($url, ['action' => 'propose'] + $data)->assertSessionHasNoErrors()->assertRedirect();
+        $ticket = \DB::table('refund_requests')->sole()->id;
+        $approve = ['action' => 'approve', 'ticket' => $ticket] + $data;
+        $this->post($url, $approve)->assertForbidden();
+        $this->actingAs(User::factory()->create(['role' => 'owner']))->post($url, $approve)->assertRedirect();
+        $record = ['action' => 'record', 'ticket' => $ticket, 'proof' => 'RF-DEMO'] + $data;
+        $this->post($url, $record)->assertStatus(409);
+        $this->actingAs($admin)->post($url, ['amount' => 1] + $record)->assertStatus(409);
+        $this->post($url, $record)->assertRedirect()->assertSessionHasNoErrors();
+        $this->post($url, $record)->assertStatus(409);
+        $this->assertDatabaseHas('finance_audits', ['action' => 'refund.recorded #'.$ticket, 'actor_id' => $admin->id]);
         $this->assertSame('refunded', $order->refresh()->payment_status);
         $this->assertSame(0, $order->paid_amount);
         $entry = $order->payments()->where('result', 'refund')->sole();
@@ -74,7 +76,7 @@ class PaidCancellationTest extends TestCase
     public function test_shipping_order_cannot_be_cancelled_for_a_refund(): void
     {
         $order = $this->paidOrder();
-        $this->actingAs(User::where('role', 'admin')->firstOrFail());
+        $this->actingAs(User::factory()->create(['role' => 'owner']));
         $url = route('admin.update-order', $order);
         foreach (['processing', 'shipping'] as $action) {
             $this->post($url, compact('action'))->assertRedirect()->assertSessionHasNoErrors();

@@ -47,6 +47,9 @@ if (($argv[1] ?? null) === 'worker') {
     exit(0);
 }
 
+if (DB::select('show tables') || ! str_contains(DB::selectOne('select version() as v')->v, 'MariaDB')) {
+    throw new RuntimeException('Need empty MariaDB');
+}
 if (Artisan::call('migrate', ['--seed' => true, '--force' => true]) !== 0) {
     throw new RuntimeException('Failed to prepare the isolated schema.');
 }

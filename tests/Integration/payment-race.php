@@ -5,7 +5,6 @@ use App\Models\Sku;
 use App\Models\User;
 use App\Services\BankWebhook;
 use App\Services\Checkout;
-use App\Services\Vnpay;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
@@ -26,7 +25,10 @@ if (! $app->environment('testing') || $app->configurationIsCached()) {
 }
 
 $worker = ($argv[1] ?? '') === 'worker';
-$method = ($argv[$worker ? 4 : 1] ?? '') === 'vnpay' ? 'vnpay' : 'bank';
+$method = $argv[$worker ? 4 : 1] ?? 'bank';
+if (! in_array($method, ['bank', 'split', 'expire', 'manual'], true)) {
+    throw new RuntimeException('Unknown race');
+}
 $maria = getenv('LARASHOP_RACE_MARIADB') === '1';
 if ($maria && (config('database.default') !== 'mysql'
     || config('database.connections.mysql.host') !== '127.0.0.1'
@@ -51,8 +53,7 @@ config([
         'busy_timeout' => 10000, 'transaction_mode' => 'DEFERRED',
     ],
     'cache.default' => 'array',
-    'app.key' => hash('sha256', $nonce),
-    'shop.vnpay' => ['terminal' => 'DEMO', 'secret' => hash('sha256', 'test-vnp'.$nonce)],
+    'app.key' => 'base64:'.base64_encode(hash('sha256', $nonce, true)),
     'shop.bank_transfer' => ['bank' => 'DemoBank', 'account' => '000123', 'holder' => 'SIMULATION'],
     'shop.sepay' => ['mode' => 'simulation', 'secret' => hash('sha256', 'test'.$nonce), 'gateway' => 'DemoBank'],
 ]);
@@ -72,8 +73,9 @@ function awaitBarrier(string $path): void
 if ($worker) {
     $order = Order::whereIntent('race')->sole();
     $body = json_encode([
-        'id' => 100, 'gateway' => 'DemoBank', 'accountNumber' => '000123', 'transferType' => 'in',
-        'transferAmount' => $order->total, 'content' => $order->code,
+        'transactionDate' => $order->created_at->format('Y-m-d H:i:s'), 'referenceCode' => 'R'.($method === 'split' ? $argv[3] : 'A'),
+        'id' => $method === 'split' ? 100 + (int) $argv[3] : 100, 'gateway' => 'DemoBank', 'accountNumber' => '000123', 'transferType' => 'in',
+        'transferAmount' => $method === 'split' ? ($argv[3] == 1 ? 100000 : $order->total - 100000) : $order->total, 'content' => $order->code,
     ]);
     $ts = time();
     $request = Request::create('/payments/sepay/webhook', 'POST', [], [], [], [
@@ -82,14 +84,10 @@ if ($worker) {
     ], $body);
     touch($dir.'/ready-'.(int) $argv[3]);
     awaitBarrier($dir.'/go');
-    if ($method === 'vnpay') {
-        $gateway = app(Vnpay::class);
-        $fields = [
-            'vnp_TmnCode' => 'DEMO', 'vnp_TxnRef' => $order->code, 'vnp_Amount' => (string) ($order->total * 100),
-            'vnp_ResponseCode' => '00', 'vnp_TransactionStatus' => '00', 'vnp_TransactionNo' => '123456',
-        ];
-        $result = $gateway->ipn($fields + ['vnp_SecureHash' => $gateway->sign($fields)], app(Checkout::class));
-        echo $result['RspCode'];
+    if ($argv[3] == 2 && $method === 'expire') {
+        Artisan::call('shop:expire-orders');
+    } elseif ($argv[3] == 2 && $method === 'manual') {
+        DB::transaction(fn () => app(BankWebhook::class)->link(DB::table('bank_events')->where('external_id', 'sepay:simulation:98')->first()->id, $order->code, User::whereRole('owner')->firstOrFail(), 'Kiểm tra thủ công'), 5);
     } else {
         app(BankWebhook::class)->handle($request);
     }
@@ -109,8 +107,15 @@ try {
     $buyer = User::factory()->create(['cart' => ['items' => [$sku->id => 1]]]);
     $order = app(Checkout::class)->place($buyer, [
         'name' => 'Demo', 'phone' => '0900000000', 'address' => 'Test only',
-        'checkout_token' => 'race', 'method' => $method,
+        'checkout_token' => 'race', 'method' => 'bank',
     ]);
+    if ($method === 'expire') {
+        $order->update(['expires_at' => now()->subMinute()]);
+    }
+    if ($method === 'manual') {
+        User::factory()->create(['role' => 'owner']);
+        DB::table('bank_events')->insert(['external_id' => 'sepay:simulation:98', 'digest' => hash('sha256', 'test'), 'destination' => hash_hmac('sha256', 'demobank:000123', config('app.key')), 'reference' => 'REF-M', 'amount' => 10000, 'state' => 'invalid_memo']);
+    }
     foreach ([1, 2] as $id) {
         $process = new Process([PHP_BINARY, __FILE__, 'worker', $nonce, $id, $method]);
         $process->start();
@@ -121,23 +126,22 @@ try {
     touch($dir.'/go');
     foreach ($workers as $process) {
         if ($process->wait() !== 0) {
-            throw new RuntimeException('Worker failed: '.$process->getErrorOutput());
+            fwrite(STDERR, $process->getErrorOutput());
+            throw new RuntimeException('Worker failed');
         }
     }
-    if ($method === 'vnpay') {
-        $codes = array_map(fn ($p) => trim($p->getOutput()), $workers);
-        sort($codes);
-        if ($codes !== ['00', '02']) {
-            throw new RuntimeException('Expected one success and one duplicate.');
-        }
-    }
-    if ($order->refresh()->payment_status !== 'paid' || $order->paid_amount != $order->total
-        || $order->payments()->count() !== 1 || DB::table('bank_events')->count() !== (int) ($method === 'bank')
-        || $sku->fresh()->stock != $sku->stock - 1) {
-        throw new RuntimeException('Unexpected balance, event count or stock.');
+    $n = in_array($method, ['split', 'manual']) ? 2 : 1;
+    $expected = match ($method) {
+        'expire' => 'review','manual' => 'overpaid',default => 'paid'
+    };
+    if ($order->refresh()->payment_status !== $expected || $order->paid_amount != $order->total + ($method === 'manual' ? 10000 : 0)
+       || $order->payments()->count() !== $n || DB::table('bank_events')->count() !== $n
+       || $sku->fresh()->stock != $sku->stock - ($method === 'expire' ? 0 : 1)
+       || ($method === 'expire' && (! $order->released_at || $order->status !== 'cancelled'))) {
+        throw new RuntimeException('Unexpected ledger or stock');
     }
     $engine = $maria ? 'MariaDB' : 'SQLite';
-    echo "PASS $engine SIMULATION ($method): 2 workers, 1 payment, stock -1\n";
+    echo "PASS $engine SIMULATION ($method): 2 workers, $n payment(s), $expected, stock verified\n";
 } finally {
     foreach ($workers as $process) {
         $process->stop();

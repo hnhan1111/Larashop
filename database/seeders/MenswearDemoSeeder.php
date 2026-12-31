@@ -15,11 +15,11 @@ class MenswearDemoSeeder extends Seeder
         }
 
         // Fixture account for the isolated local demonstration, never production.
-        $owner = User::firstOrCreate(['email'=>'owner@larashop.test'], [
-            'name'=>'Chủ cửa hàng LARASHOP', 'password'=>'OwnerDemo@2026',
+        $owner = User::firstOrCreate(['email' => 'owner@larashop.test'], [
+            'name' => 'Chủ cửa hàng LARASHOP', 'password' => bin2hex(random_bytes(24)),
         ]);
         if ($owner->wasRecentlyCreated) {
-            $owner->forceFill(['role'=>'owner','active'=>true])->save();
+            $owner->forceFill(['role' => 'owner', 'active' => true])->save();
         }
 
         $this->call(MenswearCatalogSeeder::class);

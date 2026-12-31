@@ -37,7 +37,7 @@ class BankWebhook
             return 'SIMULATION|DemoBank|000123|'.$due.'|'.$order->code;
         }
 
-        return 'https://qr.sepay.vn/img?'.http_build_query([
+        return 'https://vietqr.app/img?'.http_build_query([
             'acc' => $bank['account'], 'bank' => $bank['bank'], 'amount' => $due, 'des' => $order->code,
         ], '', '&', PHP_QUERY_RFC3986);
     }
