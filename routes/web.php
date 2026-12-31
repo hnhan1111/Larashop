@@ -4,6 +4,7 @@ use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\BankController;
 use App\Http\Controllers\ShopController;
+use App\Http\Controllers\TransactionController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -42,15 +43,20 @@ Route::middleware('active')->group(function () {
             ->middleware('throttle:30,1')->name('orders.status');
         Route::prefix('admin')->name('admin.')->middleware('can:operate-store')->group(function () {
             Route::get('/', [AdminController::class, 'dashboard'])->name('home');
-            Route::get('/transactions', \App\Http\Controllers\TransactionController::class)->name('transactions');
-            Route::get('/bank', [BankController::class, 'index'])->name('bank');
-            Route::post('/bank/{id}', [BankController::class, 'link'])->whereNumber('id')->name('bank.link');
-            Route::get('/stats', [AdminController::class, 'stats'])->name('stats');
+            Route::middleware('can:finance')->group(function () {
+                Route::get('/finance', [BankController::class, 'history'])->name('finance');
+                Route::post('/refund/{order}', [BankController::class, 'refund'])->name('refund');
+                Route::post('/bank/{id}/undo', [BankController::class, 'undo'])->whereNumber('id')->name('bank.undo');
+                Route::get('/transactions', TransactionController::class)->name('transactions');
+                Route::get('/bank', [BankController::class, 'index'])->name('bank');
+                Route::post('/bank/{id}', [BankController::class, 'link'])->whereNumber('id')->name('bank.link');
+                Route::get('/stats', [AdminController::class, 'stats'])->name('stats');
+                Route::get('/orders', [AdminController::class, 'orders'])->name('orders');
+                Route::get('/orders/{order}', [AdminController::class, 'order'])->name('order');
+                Route::post('/orders/{order}', [AdminController::class, 'updateOrder'])->name('update-order');
+                Route::post('/orders/{order}/payment', [AdminController::class, 'reconcile'])->name('reconcile');
+            });
             Route::get('/system', [AdminController::class, 'system'])->middleware('can:administer')->name('system');
-            Route::get('/orders', [AdminController::class, 'orders'])->name('orders');
-            Route::get('/orders/{order}', [AdminController::class, 'order'])->name('order');
-            Route::post('/orders/{order}', [AdminController::class, 'updateOrder'])->name('update-order');
-            Route::post('/orders/{order}/payment', [AdminController::class, 'reconcile'])->name('reconcile');
             Route::get('/settings', [AdminController::class, 'settings'])->middleware('can:administer')->name('settings');
             Route::post('/settings', [AdminController::class, 'saveSettings'])->middleware('can:administer')->name('save-settings');
             Route::get('/manage/{section}', [AdminController::class, 'index'])->name('index');

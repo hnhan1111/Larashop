@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Models\Voucher;
 use App\Services\AdminCatalog;
 use App\Services\Checkout;
+use App\Services\Finance;
 use App\Services\Reconciliation;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
@@ -21,6 +22,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -28,7 +30,7 @@ class AdminController extends Controller
 {
     public function dashboard()
     {
-        return view('admin.dashboard');
+        return auth()->user()->can('finance') ? view('admin.dashboard') : to_route('admin.system');
     }
 
     public function system()
@@ -42,16 +44,18 @@ class AdminController extends Controller
         try {
             DB::select('SELECT 1');
             $database = true;
-            $roleCounts = User::selectRaw('role, COUNT(*) AS total')->groupBy('role')->pluck('total','role');
-            $outOfStock = Sku::where('active',true)->where('stock',0)->count();
-            $pending = Order::where('payment_status','pending')->count();
-            $bankEventTable = \Illuminate\Support\Facades\Schema::hasTable('bank_events');
+            $roleCounts = User::selectRaw('role, COUNT(*) AS total')->groupBy('role')->pluck('total', 'role');
+            $outOfStock = Sku::where('active', true)->where('stock', 0)->count();
+            $pending = Order::where('payment_status', 'pending')->count();
+            $bankEventTable = Schema::hasTable('bank_events');
         } catch (\Throwable $e) {
             // Do not expose connection details, credentials or raw traces.
             $database = false;
         }
         $sepayMode = config('shop.sepay.mode');
-        return view('admin.system', compact('database','roleCounts','outOfStock','pending','bankEventTable','sepayMode'));
+        $lastEvent = $bankEventTable ? DB::table('bank_events')->max('created_at') : null;
+
+        return view('admin.system', compact('database', 'roleCounts', 'outOfStock', 'pending', 'bankEventTable', 'sepayMode', 'lastEvent'));
     }
 
     public function stats(Request $request)
@@ -68,7 +72,7 @@ class AdminController extends Controller
             $this->invalid('to', 'Khoảng lọc tối đa 367 ngày.');
         }
         $dates = [$start->startOfDay(), $end->endOfDay()];
-        $paid = Order::whereBetween('paid_at', $dates)->whereNull('released_at')->whereIn('payment_status',['paid','overpaid'])->where('status','!=','cancelled');
+        $paid = Order::whereBetween('paid_at', $dates)->whereNull('released_at')->whereIn('payment_status', ['paid', 'overpaid'])->where('status', '!=', 'cancelled');
         $orders = Order::whereBetween('created_at', $dates);
         $revenue = (clone $paid)->selectRaw('DATE(paid_at) AS day, SUM(total) AS amount')->groupByRaw('DATE(paid_at)')->pluck('amount', 'day');
         $counts = (clone $orders)->selectRaw('DATE(created_at) AS day, COUNT(*) AS amount')->groupByRaw('DATE(created_at)')->pluck('amount', 'day');
@@ -181,6 +185,7 @@ class AdminController extends Controller
         // Lock a stable set before checking the last active administrator.
         $users = User::where('role', 'admin')->orWhere('id', $item->id)->orderBy('id')->lockForUpdate()->get();
         $item = $users->firstWhere('id', $item->id);
+        abort_if($item->role === 'owner' || $data['role'] === 'owner', 403);
         if ($item->role === 'admin' && $item->active && ($data['role'] !== 'admin' || ! $data['active']) && $users->where('role', 'admin')->where('active', true)->count() === 1) {
             $this->invalid('role', 'Cần giữ ít nhất một quản trị viên đang hoạt động.');
         }
@@ -333,6 +338,9 @@ class AdminController extends Controller
     {
         $data = $request->validate(['q' => 'nullable|string|max:100', 'status' => 'nullable|in:'.implode(',', array_keys(Order::STATES))]);
         $orders = Order::query();
+        if ($request->filled('payment')) {
+            $orders->where('payment_status', $request->validate(['payment' => 'string|in:'.implode(',', array_keys(Order::PAYMENT))])['payment']);
+        }
         if ($term = $data['q'] ?? null) {
             $orders->where(fn ($q) => $q->whereAny(['code', 'name', 'phone', 'email'], 'like', '%'.$term.'%'));
         }
@@ -356,43 +364,48 @@ class AdminController extends Controller
         $action = $request->validate(['action' => 'required|in:cod_paid,pending,processing,shipping,completed,cancelled,cancel_paid'])['action'];
         DB::transaction(function () use ($order, $action, $checkout, $request) {
             $order = Order::lockForUpdate()->findOrFail($order->id);
-            if ($action === 'cod_paid') {
-                if ($order->method !== 'cod' || $order->payment_status !== 'pending' || $order->status === 'cancelled') {
-                    $this->invalid('action', 'Đơn không đủ điều kiện xác nhận đã thu tiền.');
-                }
-                $order->payments()->create(['event_key' => hash('sha256', 'cod:'.$order->id), 'amount' => $order->total, 'result' => 'paid', 'payload' => [], 'admin_id' => $request->user()->id]);
-                app(Reconciliation::class)->refresh($order);
+            $before = Finance::snapshot($order);
+            $apply = function () use ($order, $action, $checkout, $request) {
+                if ($action === 'cod_paid') {
+                    if ($order->method !== 'cod' || $order->payment_status !== 'pending' || $order->status === 'cancelled') {
+                        $this->invalid('action', 'Đơn không đủ điều kiện xác nhận đã thu tiền.');
+                    }
+                    $order->payments()->create(['event_key' => hash('sha256', 'cod:'.$order->id), 'amount' => $order->total, 'result' => 'paid', 'payload' => [], 'admin_id' => $request->user()->id]);
+                    app(Reconciliation::class)->refresh($order);
 
-                return;
-            }
-            if ($action === 'cancel_paid') {
-                $reason = $request->validate(['reason' => 'required|string|min:3|max:500'])['reason'];
-                $ledger = app(Reconciliation::class);
-                if (! $order->canCancelPaid() || $ledger->totals($order)['net'] !== (int) $order->paid_amount) {
-                    $this->invalid('action', 'Kiểm tra trạng thái đơn và sổ giao dịch trước khi hủy.');
+                    return;
                 }
-                $order->update(['settlement_note' => 'Hủy chờ hoàn tiền · Admin #'.$request->user()->id.' · '.$reason]);
-                $checkout->release($order, 'review');
-                $ledger->refresh($order);
+                if ($action === 'cancel_paid') {
+                    $reason = $request->validate(['reason' => 'required|string|min:3|max:500'])['reason'];
+                    $ledger = app(Reconciliation::class);
+                    if (! $order->canCancelPaid() || $ledger->totals($order)['net'] !== (int) $order->paid_amount) {
+                        $this->invalid('action', 'Kiểm tra trạng thái đơn và sổ giao dịch trước khi hủy.');
+                    }
+                    $order->update(['settlement_note' => 'Hủy chờ hoàn tiền · Admin #'.$request->user()->id.' · '.$reason]);
+                    $checkout->release($order, 'review');
+                    $ledger->refresh($order);
 
-                return;
-            }
-            if (! in_array($action, $order->nextStatuses(), true)) {
-                $this->invalid('action', 'Chuyển trạng thái không hợp lệ.');
-            }
-            if ($action === 'cancelled') {
-                if ($order->settled()) {
-                    $this->invalid('action', 'Dùng chức năng hủy đơn đã thu tiền và ghi nhận hoàn tiền sau khi thực hiện.');
+                    return;
                 }
-                $checkout->release($order, $order->payment_status === 'pending' ? 'failed' : $order->payment_status);
-                app(Reconciliation::class)->refresh($order->refresh());
+                if (! in_array($action, $order->nextStatuses(), true)) {
+                    $this->invalid('action', 'Chuyển trạng thái không hợp lệ.');
+                }
+                if ($action === 'cancelled') {
+                    if ($order->settled()) {
+                        $this->invalid('action', 'Dùng chức năng hủy đơn đã thu tiền và ghi nhận hoàn tiền sau khi thực hiện.');
+                    }
+                    $checkout->release($order, $order->payment_status === 'pending' ? 'failed' : $order->payment_status);
+                    app(Reconciliation::class)->refresh($order->refresh());
 
-                return;
-            }
-            if (! $order->canAdvancePaymentTo($action)) {
-                $this->invalid('action', 'Cần xác nhận thanh toán trước khi thực hiện thao tác này.');
-            }
-            $order->update(['status' => $action]);
+                    return;
+                }
+                if (! $order->canAdvancePaymentTo($action)) {
+                    $this->invalid('action', 'Cần xác nhận thanh toán trước khi thực hiện thao tác này.');
+                }
+                $order->update(['status' => $action]);
+            };
+            $apply();
+            Finance::log($order, $request->user(), $action, $before, $request->input('reason') && $action === 'cancel_paid' ? $request->reason : 'Chủ shop cập nhật đơn · '.$action);
         }, 3);
 
         return back()->with('notice', 'Đã cập nhật đơn.');
@@ -403,7 +416,7 @@ class AdminController extends Controller
     {
         Gate::authorize('update', $order);
         $data = $request->validate([
-            'action' => 'required|in:receive,bank_receive,waive,refund,review_vnpay',
+            'action' => 'required|in:receive,bank_receive,waive,review_vnpay',
             'payment_id' => 'required_if:action,review_vnpay|nullable|integer|min:1',
             'amount' => 'required_if:action,receive,bank_receive|nullable|integer|min:1|max:1000000000',
             'reference' => ['required_if:action,bank_receive', 'nullable', 'string', 'max:100', 'regex:/^[A-Za-z0-9][A-Za-z0-9._\/-]*$/D'],
@@ -418,39 +431,32 @@ class AdminController extends Controller
         $message = DB::transaction(function () use ($order, $data, $reconciliation, $checkout, $request) {
             $order = Order::lockForUpdate()->findOrFail($order->id);
             $admin = $request->user();
-            switch ($data['action']) {
-                case 'review_vnpay':
-                    $reconciliation->reviewVnpayAmount($order, (int) $data['payment_id'], $data['note'], $admin);
+            $before = Finance::snapshot($order);
+            $apply = function () use ($order, $data, $reconciliation, $checkout, $admin) {
+                switch ($data['action']) {
+                    case 'review_vnpay':
+                        $reconciliation->reviewVnpayAmount($order, (int) $data['payment_id'], $data['note'], $admin);
 
-                    return 'Đã xác nhận giao dịch VNPay sau khi đối chiếu.';
-                case 'bank_receive':
-                    $checkout->releaseIfExpired($order);
-                    $reconciliation->receiveBank($order, (int) $data['amount'], $data['reference'], $data['note'] ?? null, $admin);
+                        return 'Đã xác nhận giao dịch VNPay sau khi đối chiếu.';
+                    case 'bank_receive':
+                        $checkout->releaseIfExpired($order);
+                        $reconciliation->receiveBank($order, (int) $data['amount'], $data['reference'], $data['note'] ?? null, $admin);
 
-                    return 'Đã ghi nhận khoản chuyển vào tài khoản ngân hàng.';
-                case 'receive':
-                    $reconciliation->receive($order, (int) $data['amount'], $data['note'], $admin);
+                        return 'Đã ghi nhận khoản chuyển vào tài khoản ngân hàng.';
+                    case 'receive':
+                        $reconciliation->receive($order, (int) $data['amount'], $data['note'], $admin);
 
-                    return 'Đã ghi nhận khoản thu.';
-                case 'waive':
-                    $reconciliation->waive($order, $data['note'], $admin);
+                        return 'Đã ghi nhận khoản thu.';
+                    case 'waive':
+                        $reconciliation->waive($order, $data['note'], $admin);
 
-                    return 'Đã miễn phần thiếu và xác nhận đã thanh toán.';
-                default:
-                    if ($order->released_at && $order->settlement_note) {
-                        $proof = $request->validate([
-                            'refund_reference' => ['required', 'string', 'max:100', 'regex:/^[A-Za-z0-9][A-Za-z0-9._\/-]{2,99}$/D'],
-                            'refunded_amount' => 'required|integer|min:1',
-                        ]);
-                        if ((int) $proof['refunded_amount'] !== $reconciliation->refundable($order)) {
-                            $this->invalid('refunded_amount', 'Số tiền hoàn không khớp. Vui lòng kiểm tra lại lịch sử giao dịch.');
-                        }
-                        $data['note'] = 'Chứng từ '.$proof['refund_reference'].' · '.$data['note'];
-                    }
-                    $amount = $reconciliation->refund($order, $data['note'], $admin);
+                        return 'Đã miễn phần thiếu và xác nhận đã thanh toán.';
+                }
+            };
+            $message = $apply();
+            Finance::log($order, $admin, $data['action'], $before, $data['note'] ?? 'Xác minh sao kê');
 
-                    return 'Đã ghi nhận hoàn '.number_format($amount, 0, ',', '.').' ₫ cho khách.';
-            }
+            return $message;
         }, 3);
 
         return back()->with('notice', $message);

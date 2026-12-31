@@ -9,12 +9,12 @@ class OrderPolicy
 {
     public function view(User $user, Order $order): bool
     {
-        return $user->active && ($user->id === $order->user_id || in_array($user->role, ['admin', 'owner'], true));
+        return $user->active && ($user->id === $order->user_id || $user->role==='owner');
     }
 
     public function update(User $user, Order $order): bool
     {
-        return $user->active && in_array($user->role, ['admin', 'owner'], true);
+        return $user->active && $user->role==='owner';
     }
 
     public function pay(User $user, Order $order): bool

@@ -22,6 +22,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('administer', [AdministrationPolicy::class, 'manage']);
         Gate::define('operate-store', [AdministrationPolicy::class, 'operate']);
         Gate::define('manage-section', [AdministrationPolicy::class, 'section']);
+        Gate::define('finance', fn (\App\Models\User $user) => $user->active && $user->role === 'owner');
         Gate::define('purchase', fn (\App\Models\User $user) => $user->active && $user->role === 'customer');
         foreach (['login' => 8, 'register' => 6, 'password' => 5, 'chat' => 6] as $action => $attempts) {
             RateLimiter::for('shop-'.$action, fn (Request $request) => Limit::perMinute($attempts)->by($request->user()?->id ? 'user:'.$request->user()->id : 'ip:'.$request->ip()));

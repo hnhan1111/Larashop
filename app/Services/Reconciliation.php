@@ -21,7 +21,7 @@ class Reconciliation
     public const RESULTS = [
         'paid' => 'Đã thu', 'underpaid' => 'Thanh toán thiếu', 'overpaid' => 'Thanh toán thừa',
         'late' => 'Đến muộn · cần đối soát', 'duplicate_success' => 'Thanh toán trùng · cần hoàn tiền',
-        'manual' => 'Đã ghi nhận thu tiền', 'bank_received' => 'Đã nhận chuyển khoản', 'refund' => 'Đã hoàn tiền cho khách',
+        'reversed' => 'Đã đảo ghép (không cộng)', 'manual' => 'Đã ghi nhận thu tiền', 'bank_received' => 'Đã nhận chuyển khoản', 'refund' => 'Đã hoàn tiền cho khách',
         'waived' => 'Miễn phần thiếu', 'failed' => 'Thất bại',
     ];
 
@@ -76,7 +76,9 @@ class Reconciliation
         } else {
             $changes['payment_status'] = 'pending';
         }
-        if (!$order->released_at && $t['covered'] < $order->total) { $changes['paid_at']=null; }
+        if (! $order->released_at && $t['covered'] < $order->total) {
+            $changes['paid_at'] = null;
+        }
         $order->update($changes);
     }
 
@@ -143,10 +145,10 @@ class Reconciliation
     }
 
     /** Ghi nhận đã hoàn tiền ngoài hệ thống (chuyển khoản/VNPay merchant portal). */
-    public function refund(Order $order, string $note, ?User $admin = null): int
+    public function refund(Order $order, string $note, ?User $admin = null, ?int $approved = null): int
     {
-        $amount = $this->refundable($order);
-        if ($amount <= 0) {
+        $amount = $approved ?? $this->refundable($order);
+        if ($amount <= 0 || $amount > $this->refundable($order)) {
             $this->fail('Đơn không có khoản tiền nào cần hoàn.');
         }
         $this->entry($order, 'refund', $amount, $note, $admin);

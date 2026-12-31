@@ -21,11 +21,13 @@ class Checkout
         $account = array_map(fn ($value) => trim((string) $value), config('shop.bank_transfer'));
 
         $mode = config('shop.sepay.mode');
-        if ($mode === 'disabled') { return null; }
+        if ($mode === 'disabled') {
+            return null;
+        }
         if ($mode !== 'disabled') {
             $enabled = match ($mode) {
-                'simulation' => app()->environment('local', 'testing') && $account['account']==='000123' && $account['bank']==='DemoBank' && $account['holder']==='SIMULATION' && config('shop.sepay.gateway')==='DemoBank',
-                'live' => config('shop.sepay.verified') === true && $account['bank']!=='DemoBank' && $account['account']!=='000123',
+                'simulation' => app()->environment('local', 'testing') && $account['account'] === '000123' && $account['bank'] === 'DemoBank' && $account['holder'] === 'SIMULATION' && config('shop.sepay.gateway') === 'DemoBank',
+                'live' => config('shop.sepay.verified') === true && $account['bank'] !== 'DemoBank' && $account['account'] !== '000123',
                 default => false,
             };
             if (! $enabled || ! filled(config('shop.sepay.gateway'))
@@ -48,7 +50,7 @@ class Checkout
             if ($existing = Order::where('user_id', $user->id)->where('intent', $intent)->first()) {
                 return $existing;
             }
-            if (!in_array($data['method'], ['cod','bank'], true)) {
+            if (! in_array($data['method'], ['cod', 'bank'], true)) {
                 $this->error('Phương thức không được hỗ trợ.');
             }
             $bankAccount = $data['method'] === 'bank' ? $this->bankAccount() : null;
@@ -85,7 +87,7 @@ class Checkout
                 $runningSubtotal += $amount;
                 $discountThroughLine = $index === count($quote['lines']) - 1
                     ? $quote['discount']
-                    : (int) bcdiv(bcmul((string)$quote['discount'], (string)$runningSubtotal, 0), (string)$quote['subtotal'], 0);
+                    : (int) bcdiv(bcmul((string) $quote['discount'], (string) $runningSubtotal, 0), (string) $quote['subtotal'], 0);
                 $discount = $discountThroughLine - $allocatedDiscount;
                 $allocatedDiscount = $discountThroughLine;
                 $order->items()->create([
@@ -106,6 +108,7 @@ class Checkout
         if ($order->released_at) {
             return;
         }
+        $before = Finance::snapshot($order);
         foreach ($order->items()->orderBy('sku_id')->get() as $item) {
             Sku::whereKey($item->sku_id)->increment('stock', $item->quantity);
         }
@@ -113,6 +116,10 @@ class Checkout
             Voucher::whereKey($order->voucher_id)->where('used', '>', 0)->decrement('used');
         }
         $order->update(['released_at' => now(), 'status' => 'cancelled', 'payment_status' => $paymentStatus]);
+        if ($paymentStatus === 'expired') {
+            app(Reconciliation::class)->refresh($order);
+            Finance::log($order, null, 'expire', $before, 'Hết thời hạn giữ hàng');
+        }
     }
 
     public function expire(Order $order): void
@@ -128,7 +135,6 @@ class Checkout
     {
         if ($order->awaitingPayment() && $order->expires_at?->lte(now())) {
             $this->release($order, 'expired');
-            app(Reconciliation::class)->refresh($order);
         }
     }
 
