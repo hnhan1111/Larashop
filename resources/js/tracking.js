@@ -68,3 +68,17 @@ if (qr) {
     qr.addEventListener('error', fallback);
     if (qr.complete && !qr.naturalWidth) fallback();
 }
+
+const demo = document.querySelector('[data-demo-qr]');
+if (demo) {
+    import('qrcode').then(({default: QR}) =>
+        QR.toCanvas(demo, demo.dataset.demoQr, {width: 240, margin: 4})
+    ).catch(() => { document.querySelector('[data-qr-error]').hidden=false; });
+}
+document.querySelectorAll('[data-copy]').forEach(button=>button.addEventListener('click',async()=>{
+    const status=document.getElementById('copy-status');
+    try {
+        await navigator.clipboard.writeText(button.dataset.copy);
+        status.textContent='Đã sao chép';
+    } catch {status.textContent='Vui lòng chọn và sao chép thủ công.';}
+}));

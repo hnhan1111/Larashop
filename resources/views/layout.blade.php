@@ -14,9 +14,13 @@
 <div class="offcanvas-header d-lg-none"><strong>{{ $siteName }}</strong><button class="btn-close btn-close-white" data-bs-dismiss="offcanvas" data-bs-target="#admin-nav" aria-label="Đóng"></button></div>
 <a href="{{ route('admin.home') }}" class="brand d-none d-lg-flex"><i class="fa-solid fa-bag-shopping"></i> {{ $siteName }}</a>
 <nav class="p-3 d-grid gap-1">
+@can('finance')
 <a class="{{ request()->routeIs('admin.home')?'selected':'' }}" href="{{ route('admin.home') }}"><i class="fa-solid fa-chart-line"></i> Tổng quan</a>
 <a class="{{ request()->routeIs('admin.order*')?'selected':'' }}" href="{{ route('admin.orders') }}"><i class="fa-solid fa-receipt"></i> Đơn hàng</a>
 <a class="{{ request()->routeIs('admin.transactions','admin.bank*')?'selected':'' }}" href="{{ route('admin.transactions') }}"><i class="fa-solid fa-money-bill-transfer"></i> Giao dịch</a>
+<a href="{{ route('admin.bank') }}"><i class="fa-solid fa-building-columns"></i> Đối soát</a>
+<a href="{{ route('admin.finance') }}"><i class="fa-solid fa-file-invoice"></i> Hoàn tiền & nhật ký</a>
+@endcan
 @foreach(\App\Services\AdminCatalog::SECTIONS as $key=>$entry)@can('manage-section',$key)
 <a class="{{ request()->route('section')===$key?'selected':'' }}" href="{{ route('admin.index',$key) }}"><i class="fa-solid fa-{{ $entry[3] }}"></i> {{ $entry[0] }}</a>
 @endcan @endforeach
@@ -48,7 +52,7 @@
 <button class="shop-icon" aria-label="Tài khoản" type="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="fa-regular fa-user"></i></button>
 <div class="dropdown-menu dropdown-menu-end">
 <span class="dropdown-header text-truncate">{{ auth()->user()->name }}</span>
-<a class="dropdown-item" href="{{ route('profile') }}">Tài khoản</a><a class="dropdown-item" href="{{ route(auth()->user()->can('operate-store') ? 'admin.orders' : 'orders') }}">Đơn hàng</a>
+<a class="dropdown-item" href="{{ route('profile') }}">Tài khoản</a><a class="dropdown-item" href="{{ route(auth()->user()->can('finance') ? 'admin.orders' : 'orders') }}">Đơn hàng</a>
 @can('operate-store')<a class="dropdown-item" href="{{ route(auth()->user()->role === 'admin' ? 'admin.system' : 'admin.home') }}">{{ auth()->user()->role === 'admin' ? 'Admin kỹ thuật' : 'Chủ cửa hàng' }}</a>@endcan
 <form method="post" action="{{ route('logout') }}">@csrf<button class="dropdown-item">Đăng xuất</button></form></div>
 </div>
