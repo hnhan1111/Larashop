@@ -1,19 +1,9 @@
-# Phân quyền và tồn kho — LaraShop Menswear
+# Quyền và đối soát
 
-## Vai trò
-| Hành động | Khách hàng | Chủ cửa hàng | Admin kỹ thuật |
-|---|---|---|---|
-| Xem danh mục, chọn SKU còn hàng, mua, xem đơn của mình | Có | Chỉ xem danh mục | Chỉ xem danh mục |
-| Quản lý danh mục, sản phẩm, biến thể, tồn kho, banner, voucher | Không | Có | Có |
-| Quản lý đơn, đối soát giao dịch, doanh thu | Không | Có | Có |
-| Quản lý tài khoản, đổi role, khóa/mở tài khoản | Không | Không | Có |
-| Cấu hình kỹ thuật và kiểm tra hệ thống | Không | Không | Có |
+Khách đăng ký công khai luôn có vai trò customer. Vào /don-hang, mở đơn của mình. Mã thanh toán là LS và 14 ký tự chữ hoặc số. Chuyển đúng một mã, dùng phần thiếu hiển thị. Trạng thái tự cập nhật khi đang mở trang. Chờ hết hạn 24 giờ với đơn ngân hàng. Đơn trả thiếu vẫn có hạn.
 
-Quyền được kiểm tra server bằng Gate, middleware route và OrderPolicy; ẩn menu chỉ là UX. Đăng ký công khai luôn tạo customer. Chủ không có quyền tự đổi role. Admin cuối cùng còn hoạt động không được tự khóa hoặc hạ quyền. Trang hệ thống chỉ kiểm tra app/DB, cấu hình, số lượng SKU/đơn/tài khoản; chưa xác nhận kết nối cổng thanh toán hoặc lịch chạy trên VPS.
+Chủ shop (owner) vào /admin/orders để lọc trạng thái. /admin/transactions tổng hợp số thu, hoàn, miễn và phân biệt các giao dịch cũ. /admin/bank cho tìm mã tham chiếu. Chọn Chưa ghép, kiểm tra sao kê, chọn mã, xem trước số dư rồi xác nhận và ghi lý do. Nếu phiên bản đơn thay đổi, mở lại trang trước khi xử lý. Chỉ đảo bút toán ghép tay khi đơn còn pending, trong hạn, chưa miễn hoặc lập phiếu. Bút toán reversed và nhật ký được giữ. Ghép lại từ hộp thư. Không tiếp tục sửa tự động khi đã giao hoặc đã có ràng buộc về hoàn.
 
-## Tồn kho
-Laravel trả về danh sách SKU và stock. Blade vô hiệu hóa lựa chọn không còn hàng; JS lọc tổ hợp phụ thuộc các lựa chọn trước, cập nhật nút mua và không gửi sku_id nếu hết hàng. Khi admin/chủ đổi kho sau lúc khách mở trang, Cart::set chặn yêu cầu trực tiếp bằng 422 nếu vượt kho; Checkout::place tiếp tục khóa và kiểm tra tồn kho tươi trong giao dịch. Chủ/admin quản lý tồn kho từ màn sản phẩm; không đặt đơn bằng tài khoản staff.
+Lập phiếu trên đơn thừa, đơn đã hủy có tiền hoặc khoản đến muộn. Tại /admin/finance một owner khác duyệt hoặc từ chối. Khi đã có chứng từ thực hiện bên ngoài, người khác người duyệt ghi mã duy nhất, xác minh kết quả. Không trả tiền hai lần. Nếu số dư thay đổi trước khi duyệt, từ chối và lập lại. Đã duyệt chỉ ghi đúng số được duyệt, khoản phát sinh lập phiếu khác. Nhật ký lưu thời điểm, hành động, người và trạng thái trước sau.
 
-Demo SQLite riêng: Rider XL hết, M/L còn; Havana hết toàn bộ. Tài khoản owner riêng được tạo bởi seeder local/testing. Khi triển khai thực tế dùng lệnh php artisan shop:create-owner EMAIL, nhập mật khẩu riêng qua terminal, không chạy demo seeder trên VPS.
-
-Kiểm thử: StoreRolesStockTest (4 ca) xác minh hết hàng, cố tình POST SKU hết, customer/owner/admin, owner bị 403 ở trang kỹ thuật và tài khoản, đăng ký không tự cấp role. Kiểm tra trình duyệt thực trên preview tại localhost:8792. Không thay đổi VPS.
+Admin kỹ thuật xem /admin/system và quản lý cấu hình cùng tài khoản thông thường. Không được cấp quyền chủ shop qua biểu mẫu, duyệt phiếu hoặc xem danh sách tài chính. Tạo chủ shop bằng shop:create-owner trong terminal được ủy quyền.
