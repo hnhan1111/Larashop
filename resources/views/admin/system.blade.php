@@ -8,7 +8,6 @@
  ['Ứng dụng Laravel','Đang phản hồi'],
  ['Kết nối cơ sở dữ liệu',$database?'Kết nối được':'Không truy cập được'],
  ['Bảng giao dịch ngân hàng',$bankEventTable?'Có bảng':'Chưa xác nhận'],
- ['VNPay',$vnpayConfigured?'Đã có cấu hình':'Chưa cấu hình'],
  ['SePay',$sepayMode === 'disabled' ? 'Đang tắt' : 'Chế độ '.($sepayMode ?? 'không rõ')],
  ['SKU đang hết hàng',$outOfStock ?? 'Không rõ'],
  ['Đơn chờ thanh toán',$pending ?? 'Không rõ']

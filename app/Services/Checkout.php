@@ -21,10 +21,11 @@ class Checkout
         $account = array_map(fn ($value) => trim((string) $value), config('shop.bank_transfer'));
 
         $mode = config('shop.sepay.mode');
+        if ($mode === 'disabled') { return null; }
         if ($mode !== 'disabled') {
             $enabled = match ($mode) {
-                'simulation' => app()->environment('local', 'testing'),
-                'live' => config('shop.sepay.verified') === true,
+                'simulation' => app()->environment('local', 'testing') && $account['account']==='000123' && $account['bank']==='DemoBank' && $account['holder']==='SIMULATION' && config('shop.sepay.gateway')==='DemoBank',
+                'live' => config('shop.sepay.verified') === true && $account['bank']!=='DemoBank' && $account['account']!=='000123',
                 default => false,
             };
             if (! $enabled || ! filled(config('shop.sepay.gateway'))
@@ -47,8 +48,8 @@ class Checkout
             if ($existing = Order::where('user_id', $user->id)->where('intent', $intent)->first()) {
                 return $existing;
             }
-            if ($data['method'] === 'vnpay' && ! app(Vnpay::class)->ready()) {
-                $this->error('VNPay chưa được cấu hình. Vui lòng chọn phương thức khác.');
+            if (!in_array($data['method'], ['cod','bank'], true)) {
+                $this->error('Phương thức không được hỗ trợ.');
             }
             $bankAccount = $data['method'] === 'bank' ? $this->bankAccount() : null;
             if ($data['method'] === 'bank' && ! $bankAccount) {
@@ -60,9 +61,6 @@ class Checkout
             }
             if ($quote['failedVoucher']) {
                 $this->error('Voucher không còn hợp lệ. Hãy cập nhật giỏ hàng.');
-            }
-            if ($data['method'] === 'vnpay' && ($quote['total'] < 5000 || $quote['total'] >= 1000000000)) {
-                $this->error('Số tiền nằm ngoài phạm vi hỗ trợ của VNPay. Vui lòng chọn phương thức khác.');
             }
             if ($bankAccount && $quote['total'] === 0) {
                 $this->error('Đơn hàng có tổng tiền 0 ₫. Vui lòng chọn COD để đặt hàng.');
@@ -76,7 +74,6 @@ class Checkout
                 'status' => 'pending', 'payment_status' => 'pending',
                 'bank_transfer' => $bankAccount,
                 'expires_at' => match ($data['method']) {
-                    'vnpay' => now()->addMinutes(15),
                     'bank' => now()->addHours(self::BANK_HOLD_HOURS),
                     default => null,
                 },
@@ -88,7 +85,7 @@ class Checkout
                 $runningSubtotal += $amount;
                 $discountThroughLine = $index === count($quote['lines']) - 1
                     ? $quote['discount']
-                    : (int) floor($quote['discount'] * ($runningSubtotal / $quote['subtotal']));
+                    : (int) bcdiv(bcmul((string)$quote['discount'], (string)$runningSubtotal, 0), (string)$quote['subtotal'], 0);
                 $discount = $discountThroughLine - $allocatedDiscount;
                 $allocatedDiscount = $discountThroughLine;
                 $order->items()->create([
@@ -101,21 +98,6 @@ class Checkout
             $user->forceFill(['cart' => []])->save();
 
             return $order;
-        }, 3);
-    }
-
-    public function useBankTransfer(Order $order): void
-    {
-        DB::transaction(function () use ($order) {
-            $order = Order::lockForUpdate()->findOrFail($order->id);
-            if ($order->bank_transfer && $order->awaitingPayment() && $order->expires_at?->isFuture()) {
-                return;
-            }
-            $account = $this->bankAccount();
-            if (! $account || $order->method !== 'vnpay' || ! $order->awaitingPayment() || ! $order->expires_at?->isFuture()) {
-                $this->error('Đơn này hiện không thể chuyển sang thanh toán qua tài khoản ngân hàng.');
-            }
-            $order->update(['bank_transfer' => $account, 'expires_at' => now()->addHours(self::BANK_HOLD_HOURS)]);
         }, 3);
     }
 
@@ -146,6 +128,7 @@ class Checkout
     {
         if ($order->awaitingPayment() && $order->expires_at?->lte(now())) {
             $this->release($order, 'expired');
+            app(Reconciliation::class)->refresh($order);
         }
     }
 

@@ -65,14 +65,7 @@
 @endif
 @if($order->payment_status==='overpaid')<div class="alert alert-info small">Đã nhận thừa <strong>{{ $vnd($rec->refundable($order)) }}</strong>. @if($admin)Cần hoàn lại cho khách.@else Cửa hàng sẽ hoàn lại phần thừa cho bạn.@endif</div>@endif
 @if($order->payment_status==='review'&&!$admin)<div class="alert alert-info small">Đơn đã hủy hoặc hết hạn nhưng cửa hàng đã nhận <strong>{{ $vnd($order->paid_amount) }}</strong>. Số tiền này sẽ được hoàn lại cho bạn.</div>@endif
-@if($canSwitchToBank ?? false)
-<form data-before-expiry method="post" action="{{ route('orders.bank', $order) }}" class="border rounded p-3 mb-3">
-    @csrf
-    <p class="small mb-2">Nếu QR VNPay lỗi, bạn có thể dùng tài khoản ngân hàng của cửa hàng để thanh toán đơn này. Nếu tài khoản đã bị trừ tiền, hãy chờ xác nhận trước khi thanh toán lần nữa.</p>
-    <button class="btn btn-outline-primary btn-sm">Chuyển sang chuyển khoản ngân hàng</button>
-</form>
-@endif
-@if($order->bank_transfer && ($admin || $order->payment_status === 'partial' || ($order->awaitingPayment() && $order->expires_at?->isFuture())))
+@if($order->bank_transfer && ($admin || ($order->awaitingPayment() && $order->expires_at?->isFuture())))
 <section class="transfer-box" @unless($admin) data-before-expiry @endunless>
     <h3 class="h6">Thông tin chuyển khoản</h3>
     <dl class="small mb-2">

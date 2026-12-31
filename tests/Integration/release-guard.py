@@ -8,7 +8,6 @@ site = "https://shop.example.test"
 app = {"image": "larashop:latest", "environment": {
     "APP_URL": site, "DB_HOST": "db", "APP_ENV": "production", "APP_DEBUG": "false",
     "SESSION_SECURE_COOKIE": "true", "RUN_SEED": "false", "SEPAY_MODE": "disabled",
-    "VNPAY_URL": "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html",
 }}
 spec = {"name": "larashop", "services": {
     "app": {**app, "ports": [{"host_ip": "127.0.0.1", "target": 80, "published": "8080"}]},

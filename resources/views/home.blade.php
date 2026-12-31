@@ -58,7 +58,7 @@
 @endif
 <div class="service-rail" aria-label="Dịch vụ cửa hàng">
 <div><i class="fa-solid fa-box-open"></i><strong>Danh mục đa dạng</strong><small>Chọn màu và kích cỡ</small></div>
-<div><i class="fa-solid fa-shield-halved"></i><strong>Thanh toán an toàn</strong><small>COD / VNPay khi được cấu hình</small></div>
+<div><i class="fa-solid fa-shield-halved"></i><strong>Thanh toán an toàn</strong><small>COD / SePay khi được cấu hình</small></div>
 <div><i class="fa-solid fa-receipt"></i><strong>Theo dõi đơn hàng</strong><small>Trạng thái cập nhật từ máy chủ</small></div>
 </div>
 @endsection

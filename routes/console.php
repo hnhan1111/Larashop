@@ -14,7 +14,7 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Artisan::command('shop:expire-orders', function () {
-    Order::where('payment_status', 'pending')->whereNull('released_at')
+    Order::whereIn('payment_status', ['pending','partial'])->whereNull('released_at')
         ->where('expires_at', '<=', now())->chunkById(100, function ($orders) {
             foreach ($orders as $order) {
                 app(Checkout::class)->expire($order);

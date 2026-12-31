@@ -51,7 +51,7 @@ class Reconciliation
             return max(0, $t['net']);
         }
 
-        return max(0, $t['covered'] - $order->total);
+        return max(0, min($t['net'], $t['covered'] - $order->total));
     }
 
     /** Tính lại trạng thái thanh toán từ sổ giao dịch. */
@@ -67,14 +67,16 @@ class Reconciliation
             }
         } elseif ($t['covered'] > $order->total) {
             $changes['payment_status'] = 'overpaid';
+            $changes['paid_at'] = $order->paid_at ?? now();
         } elseif ($t['covered'] === $order->total) {
             $changes['payment_status'] = 'paid';
             $changes['paid_at'] = $order->paid_at ?? now();
         } elseif ($t['covered'] > 0) {
             $changes['payment_status'] = 'partial';
-        } elseif ($t['refunded'] > 0) {
+        } else {
             $changes['payment_status'] = 'pending';
         }
+        if (!$order->released_at && $t['covered'] < $order->total) { $changes['paid_at']=null; }
         $order->update($changes);
     }
 
@@ -96,7 +98,7 @@ class Reconciliation
         if (config('shop.sepay.mode') !== 'disabled') {
             $this->fail('Hãy đối soát trong danh sách giao dịch ngân hàng để tránh ghi nhận hai lần.');
         }
-        if (! $order->bank_transfer) {
+        if (! $order->bank_transfer || isset($order->bank_transfer['mode'])) {
             $this->fail('Đơn chưa chọn thanh toán qua tài khoản ngân hàng.');
         }
 
@@ -129,7 +131,7 @@ class Reconciliation
     public function waive(Order $order, string $note, ?User $admin = null): void
     {
         $short = $this->shortfall($order);
-        if ($order->payment_status !== 'partial' || $short <= 0) {
+        if ($order->expires_at?->isPast() || $order->payment_status !== 'partial' || $short <= 0) {
             $this->fail('Chỉ miễn được phần thiếu của đơn đang ở trạng thái thanh toán thiếu.');
         }
         $limit = (int) config('shop.max_waive');

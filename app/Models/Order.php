@@ -72,7 +72,7 @@ class Order extends Model
 
     public function awaitingPayment(): bool
     {
-        return $this->payment_status === 'pending' && $this->status !== 'cancelled' && ! $this->released_at;
+        return in_array($this->payment_status,['pending','partial'],true) && $this->status !== 'cancelled' && ! $this->released_at;
     }
 
     public function canCancelPaid(): bool

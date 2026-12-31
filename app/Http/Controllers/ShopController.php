@@ -12,7 +12,6 @@ use App\Models\Setting;
 use App\Models\Voucher;
 use App\Services\Cart;
 use App\Services\Checkout;
-use App\Services\Vnpay;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Gate;
@@ -138,7 +137,7 @@ class ShopController extends Controller
         return to_route('cart')->with('notice', 'Đã cập nhật mã giảm giá.');
     }
 
-    public function checkout(Request $request, Cart $cart, Vnpay $vnpay, Checkout $checkout)
+    public function checkout(Request $request, Cart $cart, Checkout $checkout)
     {
         $quote = $cart->quote($cart->state());
         if (! $quote['valid'] || $quote['failedVoucher']) {
@@ -149,18 +148,14 @@ class ShopController extends Controller
         $intents[$intent] = true;
         $request->session()->put('checkout_intents', $intents);
 
-        return view('checkout', ['quote' => $quote, 'intent' => $intent, 'vnpay' => $vnpay->ready(), 'bank' => $checkout->bankAccount() !== null]);
+        return view('checkout', ['quote' => $quote, 'intent' => $intent, 'bank' => $checkout->bankAccount() !== null]);
     }
 
-    public function place(CheckoutRequest $request, Checkout $checkout, Vnpay $vnpay)
+    public function place(CheckoutRequest $request, Checkout $checkout)
     {
         $data = $request->validated();
         abort_unless($request->session()->get('checkout_intents.'.$data['checkout_token']), 419);
         $order = $checkout->place($request->user(), $data);
-        if ($order->method === 'vnpay' && ! $order->bank_transfer && $order->awaitingPayment() && $order->expires_at?->isFuture()) {
-            return redirect()->away($vnpay->redirectUrl($order, $request->ip()));
-        }
-
         return to_route('orders.show', $order)->with('notice', 'Đã tiếp nhận đơn hàng.');
     }
 
@@ -173,10 +168,7 @@ class ShopController extends Controller
     {
         Gate::authorize('view', $order);
 
-        $canSwitchToBank = $order->method === 'vnpay' && ! $order->bank_transfer && $order->awaitingPayment()
-            && $order->expires_at?->isFuture() && $checkout->bankAccount() && Gate::allows('pay', $order);
-
-        return view('order', ['order' => $order->load(['items', 'payments']), 'admin' => false, 'canSwitchToBank' => $canSwitchToBank]);
+        return view('order', ['order' => $order->load(['items', 'payments']), 'admin' => false]);
     }
 
     public function orderStatus(Order $order)
@@ -187,43 +179,6 @@ class ShopController extends Controller
             'version' => $order->trackingVersion(),
             'now' => now()->timestamp,
         ])->header('Cache-Control', 'private, no-store');
-    }
-
-    public function useBankTransfer(Order $order, Checkout $checkout)
-    {
-        Gate::authorize('pay', $order);
-        $checkout->useBankTransfer($order);
-
-        return to_route('orders.show', $order);
-    }
-
-    public function ipn(Request $request, Vnpay $vnpay, Checkout $checkout)
-    {
-        return response()->json($vnpay->ipn($request->query(), $checkout));
-    }
-
-    public function paymentReturn(Request $request, Vnpay $vnpay)
-    {
-        $query = $request->query();
-        $order = null;
-        $message = 'Không xác minh được thông tin trả về từ VNPay.';
-        if ($vnpay->valid($query)) {
-            $order = Order::where('code', $query['vnp_TxnRef'] ?? '')->where('method', 'vnpay')->first();
-            if ($order && ($vnpay->amountMatches($order, $query) || in_array($order->payment_status, ['partial', 'overpaid', 'review'], true))) {
-                $message = match ($order->payment_status) {
-                    'paid' => 'Đã xác nhận thanh toán.',
-                    'review' => 'Hệ thống đã ghi nhận giao dịch và đang chờ đối soát.',
-                    'partial' => 'Hệ thống nhận được số tiền thấp hơn giá trị đơn. Vui lòng liên hệ cửa hàng để thanh toán phần còn thiếu hoặc hoàn tiền.',
-                    'overpaid' => 'Hệ thống nhận được số tiền cao hơn giá trị đơn. Cửa hàng sẽ hoàn lại phần thừa cho bạn.',
-                    default => ($query['vnp_ResponseCode'] ?? '') === '00'
-                        ? 'VNPay đã phản hồi thành công. Hệ thống đang chờ xác nhận hoặc đối soát.'
-                        : 'VNPay báo giao dịch chưa thành công.',
-                };
-            }
-        }
-        $visible = $order && Gate::allows('view', $order);
-
-        return view('payment', ['message' => $message, 'order' => $visible ? $order : null]);
     }
 
     public function chat(Request $request)

@@ -50,9 +50,8 @@ class AdminController extends Controller
             // Do not expose connection details, credentials or raw traces.
             $database = false;
         }
-        $vnpayConfigured = app(\App\Services\Vnpay::class)->ready();
         $sepayMode = config('shop.sepay.mode');
-        return view('admin.system', compact('database','roleCounts','outOfStock','pending','bankEventTable','vnpayConfigured','sepayMode'));
+        return view('admin.system', compact('database','roleCounts','outOfStock','pending','bankEventTable','sepayMode'));
     }
 
     public function stats(Request $request)
@@ -69,7 +68,7 @@ class AdminController extends Controller
             $this->invalid('to', 'Khoảng lọc tối đa 367 ngày.');
         }
         $dates = [$start->startOfDay(), $end->endOfDay()];
-        $paid = Order::whereBetween('paid_at', $dates);
+        $paid = Order::whereBetween('paid_at', $dates)->whereNull('released_at')->whereIn('payment_status',['paid','overpaid'])->where('status','!=','cancelled');
         $orders = Order::whereBetween('created_at', $dates);
         $revenue = (clone $paid)->selectRaw('DATE(paid_at) AS day, SUM(total) AS amount')->groupByRaw('DATE(paid_at)')->pluck('amount', 'day');
         $counts = (clone $orders)->selectRaw('DATE(created_at) AS day, COUNT(*) AS amount')->groupByRaw('DATE(created_at)')->pluck('amount', 'day');

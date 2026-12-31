@@ -40,7 +40,6 @@ Route::middleware('active')->group(function () {
         Route::get('/don-hang/{order}', [ShopController::class, 'order'])->name('orders.show');
         Route::get('/don-hang/{order}/trang-thai', [ShopController::class, 'orderStatus'])
             ->middleware('throttle:30,1')->name('orders.status');
-        Route::post('/don-hang/{order}/chuyen-khoan', [ShopController::class, 'useBankTransfer'])->name('orders.bank')->middleware('can:purchase');
         Route::prefix('admin')->name('admin.')->middleware('can:operate-store')->group(function () {
             Route::get('/', [AdminController::class, 'dashboard'])->name('home');
             Route::get('/transactions', \App\Http\Controllers\TransactionController::class)->name('transactions');
@@ -61,5 +60,3 @@ Route::middleware('active')->group(function () {
         });
     });
 });
-Route::get('/payments/vnpay/ipn', [ShopController::class, 'ipn'])->middleware('throttle:300,1')->name('vnpay.ipn');
-Route::get('/payments/vnpay/return', [ShopController::class, 'paymentReturn'])->name('vnpay.return');

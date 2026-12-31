@@ -22,14 +22,12 @@
 </div>
 </section>
 @php
-    $canVnp = $vnpay && $quote['total']>=5000 && $quote['total']<1000000000;
     $canBank = $bank && $quote['total']>0;
     $options = [
-        'vnpay'=>['VNPay','fa-credit-card',$canVnp?'Thanh toán trên cổng VNPay. Đơn được giữ trong 15 phút.':($vnpay?'Giá trị đơn nằm ngoài hạn mức VNPay.':'VNPay chưa được cấu hình.'),$canVnp],
         'cod'=>['Thanh toán khi nhận hàng (COD)','fa-truck','Trả tiền cho nhân viên giao hàng khi nhận sản phẩm.',true],
     ];
     if ($canBank) {
-        $options['bank']=['Chuyển khoản ngân hàng sau khi đặt hàng','fa-building-columns',match(config('shop.sepay.mode')){
+        $options['bank']=['SePay · Chuyển khoản ngân hàng sau khi đặt hàng','fa-building-columns',match(config('shop.sepay.mode')){
             'simulation'=>'SIMULATION · Chỉ dùng dữ liệu thử. Không chuyển tiền thật.',
             'live'=>'Quét VietQR hoặc chuyển theo mã đơn. Hệ thống tự kiểm tra giao dịch.',
             default=>'Dùng mã đơn làm nội dung chuyển khoản. Cửa hàng sẽ đối chiếu sao kê.',

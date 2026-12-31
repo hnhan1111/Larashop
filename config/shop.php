@@ -10,11 +10,6 @@ return [
     // Nếu đổi sang gemini-3.8-flash thì đặt GEMINI_THINKING_LEVEL=low (3.8 không hỗ trợ "minimal").
     'gemini_model' => env('GEMINI_MODEL', 'gemini-3.5-flash-lite'),
     'gemini_thinking' => env('GEMINI_THINKING_LEVEL', 'minimal'),
-    'vnpay' => [
-        'terminal' => env('VNPAY_TMN_CODE'), 'secret' => env('VNPAY_HASH_SECRET'),
-        'url' => env('VNPAY_URL', 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html'),
-        'return_url' => env('VNPAY_RETURN_URL'),
-    ],
     'sepay' => [
         'mode' => env('SEPAY_MODE', 'disabled'),
         'secret' => env('SEPAY_WEBHOOK_SECRET'),
