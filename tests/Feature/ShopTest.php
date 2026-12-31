@@ -82,7 +82,7 @@ class ShopTest extends TestCase
     public function test_registered_user_can_sign_in_and_duplicate_or_inactive_accounts_are_rejected(): void
     {
         $email = 'student@example.test';
-        $password = 'LocalTest-only-2026';
+        $password = bin2hex(random_bytes(16));
         $registration = ['name' => 'Test learner', 'email' => $email, 'password' => $password, 'password_confirmation' => $password];
 
         $this->post(route('register'), $registration)->assertRedirect();
@@ -192,9 +192,10 @@ class ShopTest extends TestCase
         $this->post(route('password.email'), ['email' => $user->email])->assertSessionHasNoErrors();
         $notification = Notification::sent($user, ResetPassword::class)->sole();
         $this->get(route('password.reset', ['token' => $notification->token, 'email' => $user->email]))->assertOk();
-        $form = ['token' => $notification->token, 'email' => $user->email, 'password' => 'BrandNewPass123', 'password_confirmation' => 'BrandNewPass123'];
+        $resetPassword = bin2hex(random_bytes(16));
+        $form = ['token' => $notification->token, 'email' => $user->email, 'password' => $resetPassword, 'password_confirmation' => $resetPassword];
         $this->post(route('password.update'), $form)->assertRedirect(route('login'));
-        $this->assertTrue(Hash::check('BrandNewPass123', $user->fresh()->password));
+        $this->assertTrue(Hash::check($resetPassword, $user->fresh()->password));
         $this->post(route('password.update'), $form)->assertSessionHasErrors('email');
     }
 

@@ -76,8 +76,8 @@ class StoreRolesStockTest extends TestCase
         $this->post(route('login'), ['email' => 'owner@larashop.test', 'password' => $temporary])->assertRedirect(route('admin.home'));
         $this->post(route('logout'))->assertRedirect();
         $this->post(route('register'), [
-            'name' => 'Test buyer', 'email' => 'new-buyer@example.test', 'password' => 'TestBuyer@2026',
-            'password_confirmation' => 'TestBuyer@2026', 'role' => 'owner', 'active' => true,
+            'name' => 'Test buyer', 'email' => 'new-buyer@example.test', 'password' => $temporary,
+            'password_confirmation' => $temporary, 'role' => 'owner', 'active' => true,
         ])->assertRedirect(route('home'));
         $this->assertSame('customer',User::where('email','new-buyer@example.test')->sole()->role);
     }

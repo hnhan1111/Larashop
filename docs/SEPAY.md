@@ -3,10 +3,10 @@
 ## Thử tại máy cá nhân
 Chỉ dùng SQLite mới trên loopback. Giữ khóa ứng dụng riêng. Đặt SEPAY_MODE=simulation, SHOP_BANK_NAME=DemoBank, SEPAY_GATEWAY=DemoBank, SHOP_BANK_HOLDER=SIMULATION, SHOP_BANK_ACCOUNT=000123. Tạo khóa thử ngẫu nhiên riêng bằng lệnh dưới đây tại thư mục mới sau khi kiểm tra dòng SEPAY_WEBHOOK_SECRET đang trống. Lệnh không in khóa ra cửa sổ.
 
-    php -r "file_put_contents('.env',str_replace('SEPAY_WEBHOOK_SECRET='.PHP_EOL,'SEPAY_WEBHOOK_SECRET='.bin2hex(random_bytes(32)).PHP_EOL,file_get_contents('.env')));"
+    php -r "file_put_contents('.env',preg_replace('/^SEPAY_WEBHOOK_SECRET=\\r?$/m','SEPAY_WEBHOOK_SECRET='.bin2hex(random_bytes(32)),file_get_contents('.env')));"
     php artisan config:clear
 
-Nếu tệp dùng LF trên Windows, thay PHP_EOL trong cả hai vị trí bằng chr(10). Dùng một mã đơn có thật trên máy thử thay cho MA_DON. Mỗi lần chuyển mới có ID khác. Tạo đơn SePay, quan sát số dư và QR, sau đó thử các lệnh.
+Dùng một mã đơn có thật trên máy thử thay cho MA_DON. Mỗi lần chuyển mới có ID khác. Tạo đơn SePay, quan sát số dư và QR, sau đó thử các lệnh.
 
     php artisan shop:simulate 501 300000 MA_DON
     php artisan shop:simulate 502 499000 MA_DON

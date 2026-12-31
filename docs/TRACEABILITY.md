@@ -15,3 +15,5 @@ Chỉ chạy ở bản cài sạch. Không dùng .env máy chủ, cache cấu h�
     python tests/Integration/release-guard.py
 
 BankWebhookTest kiểm tra số dư và quyền, ShopTest kiểm tra giá, voucher, lịch sử và chống tạo lặp, PaidCancellationTest kiểm tra hủy và hoàn. Xem lịch sử theo git log cf2361c..HEAD. Phụ lục bàn giao liên kết từng yêu cầu với mã và kết quả.
+
+Chạy E2E trên bản giải nén mới đã cài Composer, build Vite và chưa tạo .env. Cần Python 3, gói playwright, Google Chrome và cổng 18764 còn trống. Chạy python tests/Integration/browser.py. Trình thử tạo SQLite riêng, tài khoản tạm và xuất ảnh ra thư mục tạm được in lúc bắt đầu. Không dùng máy phục vụ khách.
