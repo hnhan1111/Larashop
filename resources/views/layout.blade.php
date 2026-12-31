@@ -33,7 +33,7 @@
 <header class="site-header">
 <nav class="navbar navbar-expand-lg container-xl shop-nav" aria-label="Điều hướng chính">
 <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#site-nav" aria-controls="site-nav" aria-expanded="false" aria-label="Mở menu"><i class="fa-solid fa-bars"></i></button>
-<a href="{{ route('home') }}" class="brand wordmark">{{ $siteName }}</a>
+<a href="{{ route('home') }}" class="brand wordmark">{{ $siteName }}<span class="brand-dot">.</span></a>
 <div id="site-nav" class="collapse navbar-collapse">
 <div class="navbar-nav">
 @foreach(['home'=>'Trang chủ','catalog'=>'Sản phẩm','promotions'=>'Khuyến mãi','news'=>'Tin tức'] as $key=>$label)
@@ -42,7 +42,7 @@
 </div>
 <form class="search" action="{{ route('catalog') }}"><label class="visually-hidden" for="nav-search">Tìm sản phẩm</label><input id="nav-search" name="q" value="{{ request()->routeIs('catalog')?request('q'):'' }}" placeholder="Tìm sản phẩm…" maxlength="100"><button type="submit" aria-label="Tìm kiếm"><i class="fa-solid fa-magnifying-glass"></i></button></form>
 </div>
-<div class="shop-tools">
+<div class="shop-tools"><button type="button" class="shop-icon" data-fashion-wishlist aria-label="Sản phẩm yêu thích"><i class="fa-regular fa-heart"></i><span class="wishlist-count" data-fashion-count>0</span></button>
 @auth
 <div class="dropdown">
 <button class="shop-icon" aria-label="Tài khoản" type="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="fa-regular fa-user"></i></button>
@@ -69,8 +69,8 @@
 @if(request()->routeIs('admin.*'))
 </div></div>
 @else
-<footer class="site-footer mt-auto"><div class="container-xl py-5 d-flex flex-wrap justify-content-between gap-4">
-<div><a href="{{ route('home') }}" class="brand text-white"><i class="fa-solid fa-bag-shopping"></i> {{ $siteName }}</a><p class="mt-2 mb-0">Thời trang cho mọi ngày.</p></div>
+<dialog id="fashion-dialog" class="fashion-dialog" aria-labelledby="fashion-dialog-title"><div class="fashion-dialog-top"><h2 id="fashion-dialog-title">Sản phẩm</h2><button type="button" aria-label="Đóng" data-fashion-close>×</button></div><div data-fashion-body></div></dialog><footer class="site-footer mt-auto"><div class="container-xl py-5 d-flex flex-wrap justify-content-between gap-4">
+<div><a href="{{ route('home') }}" class="brand text-white"><i class="fa-solid fa-bag-shopping"></i> {{ $siteName }}</a><p class="mt-2 mb-0">Thời trang thành thị. Mua sắm theo phong cách riêng.</p></div>
 <div class="d-flex flex-wrap gap-4"><a href="{{ route('page','gioi-thieu') }}">Giới thiệu</a><a href="{{ route('page','lien-he') }}">Liên hệ</a><a href="{{ route('page','dieu-khoan-dich-vu') }}">Điều khoản dịch vụ</a>
 @php
     $hotline=\App\Models\Setting::getValue('hotline');

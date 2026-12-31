@@ -7,8 +7,20 @@
 @php
     $first=$product->images->first();
 @endphp
-<img id="main-image" class="main-product-image" src="{{ $first?route('image',[$first->id,$first->updated_at->timestamp]):asset('fashion/tee.webp') }}" alt="{{ $product->name }}" width="512" height="512">
-@if($product->images->count()>1)<div class="gallery">@foreach($product->images as $image)
+<div class="detail-stage"><img id="main-image" class="main-product-image" src="{{ $first?route('image',[$first->id,$first->updated_at->timestamp]):asset('fashion/tee.webp') }}" alt="{{ $product->name }}" width="512" height="512">
+@php
+    $spinSlug = str_starts_with($product->slug,'ls-') ? substr($product->slug,3) : '';
+    $spinAvailable = in_array($spinSlug,['rider','riviera','western','havana','pleat','base','straight'],true);
+@endphp
+@if($spinAvailable)
+<div class="turntable-shell" data-turntable data-src="{{ asset('menswear/spin/'.$spinSlug.'.webp') }}" hidden>
+<canvas aria-label="Ảnh xoay minh họa sản phẩm" tabindex="0"></canvas>
+<div class="turntable-controls"><button type="button" data-spin-prev aria-label="Xoay trái">←</button><output data-spin-angle aria-live="polite">0°</output><button type="button" data-spin-next aria-label="Xoay phải">→</button><button type="button" data-spin-reset>Ảnh gốc</button></div>
+<p class="small text-secondary mb-0">Kéo ngang hoặc dùng phím mũi tên. 40 góc minh họa (mặt sau và góc trung gian ước lượng), không phải bản quét 3D.</p><p data-spin-status role="status" class="small"></p>
+</div>
+<button type="button" class="btn btn-outline-primary spin-open" data-spin-open><i class="fa-solid fa-rotate me-2"></i> Xem sản phẩm 360°</button>
+@endif
+</div>@if($product->images->count()>1)<div class="gallery">@foreach($product->images as $image)
 @php
     $url=route('image',[$image->id,$image->updated_at->timestamp]);
 @endphp

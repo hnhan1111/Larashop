@@ -28,7 +28,7 @@ class ShopController extends Controller
 
     public function home()
     {
-        return view('home', ['products' => $this->products()->where('featured', true)->latest()->limit(8)->get(),
+        return view('home', ['products' => $this->products()->where('featured', true)->latest()->orderByDesc('id')->limit(8)->get(),
             'banners' => Content::published()->where('kind', 'banner')->orderBy('position')->get(),
             'categories' => Category::visible()->whereNull('parent_id')->with('children')->limit(4)->get()]);
     }

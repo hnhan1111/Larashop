@@ -5,6 +5,8 @@ import '../css/shop.css';
 import '../css/storefront.css';
 import '../css/transactions.css';
 import './tracking.js';
+import '../css/menswear.css';
+import './menswear.js';
 import 'bootstrap';
 
 const money = new Intl.NumberFormat('vi-VN', {style: 'currency', currency: 'VND'});
